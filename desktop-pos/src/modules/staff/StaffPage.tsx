@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, KeyRound, Pencil, ShieldCheck, UserCog, UserPlus } from "lucide-react";
+import { Copy, KeyRound, Lock, Pencil, ShieldCheck, Unlock, UserCog, UserPlus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
@@ -15,13 +15,15 @@ import { DataTable } from "@/components/ui/DataTable";
 import { Checkbox, Field, Input, Select } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 
-type StaffRow = Profile & { perms: Permission[]; must_change_password?: boolean | null };
+type StaffRow = Profile & { perms: Permission[]; must_change_password?: boolean | null; limited: boolean };
+type EditMode = "staff" | "limit" | "limited";
+const MISSING = ["PGRST205", "42P01"];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function StaffPage() {
   const { profile: me, isAdmin, refreshPermissions } = useAuth();
-  const [editing, setEditing] = useState<StaffRow | null>(null);
+  const [editing, setEditing] = useState<{ row: StaffRow; mode: EditMode } | null>(null);
   const [account, setAccount] = useState<StaffRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [tempPassword, setTempPassword] = useState<{ name: string; email: string; password: string } | null>(null);
@@ -30,22 +32,39 @@ export function StaffPage() {
     const people = throwIfError(await supabase.from("profiles").select("id, full_name, email, phone, role, status, must_change_password, created_at").in("role", ["admin", "staff"]).order("role").order("full_name")) as StaffRow[];
     // Adding admins/staff works before the POS SQL files are applied; only POS permissions need them.
     const permRes = await supabase.from("pos_user_permissions").select("user_id, permission");
-    const posReady = !permRes.error || !["PGRST205", "42P01"].includes(permRes.error.code ?? "");
+    const posReady = !permRes.error || !MISSING.includes(permRes.error.code ?? "");
     const perms = (posReady ? throwIfError(permRes) : []) as { user_id: string; permission: Permission }[];
-    return { posReady, rows: people.map<StaffRow>((p) => ({ ...p, perms: perms.filter((x) => x.user_id === p.id).map((x) => x.permission) })) };
+    // Limiting administrators needs POS database file 5 (pos_admin_limits).
+    const limRes = posReady ? await supabase.from("pos_admin_limits").select("user_id") : null;
+    const limitsReady = Boolean(limRes) && (!limRes!.error || !MISSING.includes(limRes!.error.code ?? ""));
+    const limited = new Set(((limitsReady ? throwIfError(limRes!) : []) as { user_id: string }[]).map((x) => x.user_id));
+    return {
+      posReady,
+      limitsReady,
+      rows: people.map<StaffRow>((p) => ({ ...p, limited: limited.has(p.id), perms: perms.filter((x) => x.user_id === p.id).map((x) => x.permission) })),
+    };
   }, []);
   const posReady = staff.data?.posReady ?? true;
+  const limitsReady = staff.data?.limitsReady ?? true;
+  const access = (r: StaffRow) => {
+    if (r.role === "admin" && !r.limited) return <span className="text-muted">Full access</span>;
+    if (!posReady) return <span className="text-subtle">After POS database update</span>;
+    const n = r.perms.length ? `${r.perms.length} permission${r.perms.length === 1 ? "" : "s"}` : "No access";
+    return r.limited ? <span className="flex items-center gap-1.5"><Badge tone="warn">Limited admin</Badge><span className="text-muted">{n}</span></span> : r.perms.length ? n : <span className="text-subtle">No access</span>;
+  };
 
   return (
     <div className="p-6">
       <PageHeader
         title="Staff & Permissions"
-        subtitle="Add administrators and staff, and choose what each staff member can do in the POS. Administrators always have full access."
+        subtitle="Add administrators and staff, and choose what each person can do in the POS. Administrators have full access unless you limit them."
         icon={<UserCog className="size-5" />}
         actions={isAdmin ? <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setCreating(true)}>Add admin / staff</Button> : undefined}
       />
       <div className="mb-4">
         <Notice>New accounts get a one-time temporary password. Give it to the person privately and ask them to change it after signing in. Inactive accounts cannot use the POS or the website admin area.</Notice>
+        {posReady && !limitsReady && <div className="mt-2"><Notice tone="warn">To limit what an administrator can do, apply POS database file 5 (limited administrators).</Notice></div>}
+        {posReady && limitsReady && <div className="mt-2"><Notice>A limited administrator can only use the POS screens you tick for them. On the website they still have administrator access. To keep someone out of the website admin area too, give them the Staff role.</Notice></div>}
       </div>
       <Card padded={false}>
         <DataTable
@@ -60,14 +79,15 @@ export function StaffPage() {
             { key: "n", header: "Name", cell: (r) => <div><div className="font-semibold">{r.full_name || "Unnamed"}{r.id === me?.id && <span className="ml-2 text-xs text-muted">(you)</span>}</div><div className="text-xs text-muted">{r.email}{r.phone ? ` · ${r.phone}` : ""}</div></div> },
             { key: "r", header: "Role", cell: (r) => <Badge tone={r.role === "admin" ? "brand" : "info"}>{titleCase(r.role)}</Badge> },
             { key: "s", header: "Account", cell: (r) => <div className="flex flex-wrap gap-1"><Badge tone={r.status === "active" ? "ok" : "neutral"}>{titleCase(r.status)}</Badge>{r.must_change_password && <Badge tone="warn">Temporary password</Badge>}</div> },
-            { key: "p", header: "POS access", cell: (r) => (r.role === "admin" ? <span className="text-muted">Full access</span> : !posReady ? <span className="text-subtle">After POS database update</span> : r.perms.length ? `${r.perms.length} permissions` : <span className="text-subtle">No access</span>) },
+            { key: "p", header: "POS access", cell: access },
             { key: "j", header: "Since", cell: (r) => fmtDate(r.created_at) },
             {
               key: "e",
               header: "",
               cell: (r) => (
                 <div className="flex justify-end gap-1">
-                  {r.role === "staff" && posReady && <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing(r); }}>Permissions</Button>}
+                  {(r.role === "staff" || r.limited) && posReady && <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing({ row: r, mode: r.limited ? "limited" : "staff" }); }}>Permissions</Button>}
+                  {isAdmin && r.role === "admin" && !r.limited && r.id !== me?.id && posReady && limitsReady && <Button size="sm" variant="ghost" icon={<Lock className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing({ row: r, mode: "limit" }); }}>Limit access</Button>}
                   {isAdmin && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setAccount(r); }}>Account</Button>}
                 </div>
               ),
@@ -75,7 +95,7 @@ export function StaffPage() {
           ]}
         />
       </Card>
-      <PermissionEditor staff={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); staff.reload(); void refreshPermissions(); }} />
+      <PermissionEditor staff={editing?.row ?? null} mode={editing?.mode ?? "staff"} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); staff.reload(); void refreshPermissions(); }} />
       <CreateUserModal
         open={creating}
         onClose={() => setCreating(false)}
@@ -125,7 +145,7 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
         <Field label="Full name" required error={touched ? nameError : null}><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} autoFocus maxLength={120} /></Field>
         <Field label="Email (used to sign in)" required error={touched ? emailError : null}><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={254} spellCheck={false} /></Field>
         <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} placeholder="07X XXX XXXX" /></Field>
-        <Field label="Role" required hint={form.role === "admin" ? "Administrators have full access to the POS and the website admin area, including adding other admins." : "Staff can sign in; choose their POS permissions after creating the account."}>
+        <Field label="Role" required hint={form.role === "admin" ? "Administrators have full access to the POS and the website admin area, including adding other admins. You can limit their POS access afterwards." : "Staff can sign in; choose their POS permissions after creating the account."}>
           <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "admin" | "staff" })}>
             <option value="staff">Staff</option>
             <option value="admin">Administrator</option>
@@ -243,26 +263,44 @@ function TempPasswordModal({ info, onClose }: { info: { name: string; email: str
   );
 }
 
-function PermissionEditor({ staff, onClose, onSaved }: { staff: StaffRow | null; onClose: () => void; onSaved: () => void }) {
+function PermissionEditor({ staff, mode, onClose, onSaved }: { staff: StaffRow | null; mode: EditMode; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [sel, setSel] = useState<Set<Permission>>(new Set());
-  useEffect(() => { if (staff) setSel(new Set(staff.perms)); }, [staff]);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  useEffect(() => { if (staff) { setSel(new Set(staff.perms)); setConfirmRestore(false); } }, [staff]);
 
   const toggle = (p: Permission, on: boolean) => setSel((s) => { const n = new Set(s); if (on) n.add(p); else n.delete(p); return n; });
   const save = useSubmit(async () => {
     if (!staff) return;
-    throwIfError(await supabase.rpc("pos_set_user_permissions", { p_user_id: staff.id, p_permissions: [...sel] }));
-    toast.success(`Permissions saved for ${staff.full_name ?? "staff member"}`);
+    if (mode === "limit") {
+      throwIfError(await supabase.rpc("pos_set_admin_limited", { p_user_id: staff.id, p_limited: true, p_permissions: [...sel] }));
+      toast.success(`${staff.full_name ?? "Administrator"} is now a limited administrator`);
+    } else {
+      throwIfError(await supabase.rpc("pos_set_user_permissions", { p_user_id: staff.id, p_permissions: [...sel] }));
+      toast.success(`Permissions saved for ${staff.full_name ?? "staff member"}`);
+    }
     onSaved();
   });
+  const restore = useSubmit(async () => {
+    if (!staff) return;
+    throwIfError(await supabase.rpc("pos_set_admin_limited", { p_user_id: staff.id, p_limited: false }));
+    toast.success(`${staff.full_name ?? "Administrator"} has full access again`);
+    onSaved();
+  });
+  const title = mode === "limit" ? `Limit administrator · ${staff?.full_name ?? ""}` : `POS permissions · ${staff?.full_name ?? ""}`;
+  const subtitle = staff?.status !== "active"
+    ? "This account is disabled, so it cannot sign in to the POS."
+    : mode === "limit"
+      ? "Tick only what this administrator may do in the POS. Everything else is blocked, including Staff & Permissions and Settings."
+      : "Changes apply the next time this person signs in or refreshes.";
 
   return (
     <Modal
       open={Boolean(staff)}
       onClose={onClose}
       size="lg"
-      title={`POS permissions · ${staff?.full_name ?? ""}`}
-      subtitle={staff?.status !== "active" ? "This account is disabled, so it cannot sign in to the POS." : "Changes apply the next time this person signs in or refreshes."}
+      title={title}
+      subtitle={subtitle}
       footer={
         <>
           <div className="mr-auto flex flex-wrap gap-1.5">
@@ -271,7 +309,7 @@ function PermissionEditor({ staff, onClose, onSaved }: { staff: StaffRow | null;
             <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>None</Button>
           </div>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={save.busy} onClick={() => void save.run()}>Save permissions</Button>
+          <Button variant="primary" loading={save.busy} icon={mode === "limit" ? <Lock className="size-4" /> : undefined} onClick={() => void save.run()}>{mode === "limit" ? "Limit access" : "Save permissions"}</Button>
         </>
       }
     >
@@ -287,7 +325,20 @@ function PermissionEditor({ staff, onClose, onSaved }: { staff: StaffRow | null;
           </fieldset>
         ))}
       </div>
+      {mode === "limit" && <div className="mt-4"><Notice tone="warn">On the website this person keeps administrator access. To remove that too, change their role to Staff in Account.</Notice></div>}
+      {mode === "limited" && (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line p-3">
+          <div>
+            <div className="text-sm font-semibold">Restore full access</div>
+            <div className="text-xs text-muted">This administrator gets every POS permission again.</div>
+          </div>
+          {!confirmRestore
+            ? <Button size="sm" icon={<Unlock className="size-3.5" />} onClick={() => setConfirmRestore(true)}>Restore…</Button>
+            : <Button size="sm" variant="danger" loading={restore.busy} onClick={() => void restore.run()}>Yes, give full access</Button>}
+        </div>
+      )}
       {save.error && <p className="mt-3 text-sm text-bad">{save.error}</p>}
+      {restore.error && <p className="mt-3 text-sm text-bad">{restore.error}</p>}
     </Modal>
   );
 }

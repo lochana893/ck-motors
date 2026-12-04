@@ -226,7 +226,7 @@ function RegistersTab() {
 
 function AboutTab() {
   const info = useAsync(() => window.ck.app.info(), []);
-  const { profile, posReady, isAdmin, signOut } = useAuth();
+  const { profile, posReady, isAdmin, isLimitedAdmin, signOut } = useAuth();
   const i = info.data;
   const [pwOpen, setPwOpen] = useState(false);
   return (
@@ -235,7 +235,7 @@ function AboutTab() {
         <KeyValue cols={2} items={[
           { label: "Version", value: i.version },
           { label: "Supabase project", value: SUPABASE_URL ? new URL(SUPABASE_URL).hostname : "—" },
-          { label: "Signed in as", value: `${profile?.full_name ?? ""} (${isAdmin ? "Administrator" : "Staff"})` },
+          { label: "Signed in as", value: `${profile?.full_name ?? ""} (${isAdmin ? "Administrator" : isLimitedAdmin ? "Administrator, limited POS access" : "Staff"})` },
           { label: "POS database functions", value: posReady ? "Installed" : "Not installed — POS sales, register and finance modules are unavailable" },
           { label: "Session storage", value: i.encryptionAvailable ? "Encrypted with Windows (safeStorage)" : "Memory only — sign in again after restart" },
           { label: "Electron / Chromium", value: `${i.electron} / ${i.chrome}` },

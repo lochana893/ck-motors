@@ -4,7 +4,7 @@ The desktop POS needs new database objects. **None of them have been applied to 
 Supabase project.** They live here, outside `supabase/migrations/`, on purpose so that
 `supabase db push` cannot pick them up by accident.
 
-## What the four files do
+## What the five files do
 
 Apply in this order. Every file is additive: `create table if not exists`, new `pos_*`
 functions and views, and new policies on the new tables only. No existing table,
@@ -17,6 +17,26 @@ truncated, and no existing row is changed.
 | 2 | `20261203100100_pos_sales.sql` | Sales, sale items, payments, refunds/voids, quotations. `pos_create_sale` (idempotency key, server-side prices, stock check, stock movement and ledger posting in one transaction), `pos_add_payment`, `pos_void_sale`, `pos_save_quotation` |
 | 3 | `20261203100200_pos_purchasing_expenses.sql` | Purchase orders and goods receipts (`pos_receive_goods`), supplier payments, expenses and expense categories (`pos_create_expense`, `pos_pay_expense`, `pos_void_expense`), stock adjustments (`pos_adjust_stock`), fund transfers, `pos_supplier_balances` view |
 | 4 | `20261203100300_pos_reporting_security.sql` | `pos_dashboard_summary`, `pos_register_summary`, `pos_my_permissions`, `pos_set_user_permissions`, grants (`execute` to `authenticated` only, revoked from `anon` and `public`) |
+| 5 | `20261204100000_pos_limited_admins.sql` | Limited administrators: new table `pos_admin_limits` and function `pos_set_admin_limited`; replaces `pos_is_admin`, `pos_has_permission`, `pos_my_permissions` and `pos_set_user_permissions` (same signatures) so a limited admin gets only the permissions ticked for them |
+
+### Limited administrators (file 5)
+
+A full admin can limit another admin in **Staff & Permissions → Limit access**. The database enforces:
+- only a full admin can limit or unlimit an admin, or change a limited admin's permissions;
+- nobody can limit their own account, so the admin doing it always stays a full admin;
+- changes are serialised with a lock, and the function refuses any change that would leave
+  no active full admin;
+- every change is written to `audit_logs`.
+
+**What it does not restrict:** a limited admin still has `role = 'admin'` in `profiles`, so the
+website's own RLS (customers, bookings, job cards, inventory, audit logs, the website admin panel,
+`/api/admin/users`) still treats them as an admin. The POS hides screens they have no permission
+for, and every `pos_*` money and stock function refuses them. To keep someone out of the website
+admin area as well, give them the **staff** role instead. Restricting admins on the website would
+mean changing website RLS, which has not been done.
+
+File 5 can be applied later than 1–4. Until it is applied, every admin keeps full access and the
+POS shows "To limit what an administrator can do, apply POS database file 5".
 
 All money and stock writes go through `SECURITY DEFINER` functions that:
 - check the caller is an **active** admin or staff member with the right POS permission;
@@ -32,7 +52,7 @@ The renderer never writes to `pos_sales`, `pos_account_ledger`, `stock_movements
 1. **Back up first.** In the Supabase dashboard go to Database → Backups, or run
    `pg_dump` with a direct connection.
 2. **Use a staging project first.** Create a branch or a copy of the production schema,
-   then apply the four files in order with
+   then apply the five files in order with
    `psql "$STAGING_DB_URL" --single-transaction -v ON_ERROR_STOP=1 -f <file>`
    (`--single-transaction` makes a failing file roll back completely; the files do not
    contain their own BEGIN/COMMIT).
@@ -40,7 +60,7 @@ The renderer never writes to `pos_sales`, `pos_account_ledger`, `stock_movements
 3. Run the tests on **staging only** (see below).
 4. Install the POS on one computer, connect it to staging, and run one sale, one void
    and one register close end-to-end.
-5. Only then apply the same four files to production, in the same order, the same way (one transaction per file).
+5. Only then apply the same five files to production, in the same order, the same way (one transaction per file).
 6. In the POS, sign in as an admin and grant permissions to staff (Staff & Permissions).
    Until then, non-admin staff see only what the website already lets them see.
 
@@ -48,7 +68,7 @@ The renderer never writes to `pos_sales`, `pos_account_ledger`, `stock_movements
 
 ```sql
 -- New objects exist
-select count(*) from pg_proc where proname like 'pos\_%';               -- 35
+select count(*) from pg_proc where proname like 'pos\_%';               -- 36 (35 before file 5)
 select table_name from information_schema.tables where table_name like 'pos\_%' order by 1;
 -- RLS is on for every new table
 select relname, relrowsecurity from pg_class where relname like 'pos\_%' and relkind = 'r';
@@ -59,7 +79,8 @@ select has_function_privilege('anon', 'public.pos_create_sale(jsonb)', 'execute'
 
 ## Tests
 
-`tests/pos_rpc_tests.sql` contains 77 assertions. It covers sales, idempotent retries,
+`tests/pos_rpc_tests.sql` contains 77 assertions. `tests/pos_limited_admin_tests.sql` adds 34 more for
+file 5 (run it right after `pos_rpc_tests.sql`, in the same database, after applying all five files). It covers sales, idempotent retries,
 stock locking and the no-negative-stock rule, voids and refunds, register open, cash
 movements and close, purchase receiving, expenses, transfers, permission denials and
 the inactive-staff block.
@@ -67,6 +88,10 @@ the inactive-staff block.
 
 ```bash
 psql "$LOCAL_OR_STAGING_DB_URL" -v ON_ERROR_STOP=1 -f desktop-pos/database/tests/pos_rpc_tests.sql
+```
+
+```bash
+psql "$LOCAL_OR_STAGING_DB_URL" -v ON_ERROR_STOP=1 -f desktop-pos/database/tests/pos_limited_admin_tests.sql
 ```
 
 A clean run prints `ALL POS DATABASE TESTS PASSED`. It passed on two local Postgres 16

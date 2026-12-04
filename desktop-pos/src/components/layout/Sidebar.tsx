@@ -8,7 +8,7 @@ import { useSettings } from "@/context/SettingsContext";
 import { initials, titleCase } from "@/lib/format";
 
 export function Sidebar({ version }: { version: string }) {
-  const { can, isAdmin, profile, signOut, posReady } = useAuth();
+  const { can, isAdmin, isLimitedAdmin, profile, signOut, posReady } = useAuth();
   const { device, updateDevice } = useSettings();
   const collapsed = Boolean(device?.sidebarCollapsed);
   const items = NAV.filter((n) => canSee(n, can, isAdmin));
@@ -69,7 +69,7 @@ export function Sidebar({ version }: { version: string }) {
           {!collapsed && (
             <div className="min-w-0 flex-1 leading-tight">
               <div className="truncate text-[13px] font-semibold">{profile?.full_name || profile?.email}</div>
-              <div className="text-[11px] text-white/45">{titleCase(profile?.role)}</div>
+              <div className="text-[11px] text-white/45">{isLimitedAdmin ? "Admin (limited)" : titleCase(profile?.role)}</div>
             </div>
           )}
           {!collapsed && (

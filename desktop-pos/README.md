@@ -10,7 +10,7 @@ This folder is self-contained. The website ignores it: the root `tsconfig.json` 
 ## Before first use: the database
 
 The POS needs new `pos_*` tables and functions (sales, register, accounts, expenses and so on).
-**They have not been applied.** Read [`database/README.md`](database/README.md), apply them to a
+**They have not been applied.** There are five files; file 5 (limited administrators) can be applied later. Read [`database/README.md`](database/README.md), apply them to a
 staging project first, and then to production when you are happy.
 Until they are applied, staff can sign in and the website-backed modules work (workshop, customers,
 vehicles, inventory, suppliers); the POS-only screens show "POS database update not installed".
@@ -38,6 +38,9 @@ service-role key. It sends the signed-in admin's access token to the website's e
   committed on the `desktop-pos` branch). **Until that is merged and the website is redeployed,
   the POS shows "The website did not accept this sign-in".**
 - The website address is set in Settings → This computer (default `https://ckmotors.lk`).
+- A full admin can **limit** another admin (Staff & Permissions → Limit access) so they get only
+  the POS permissions ticked for them. This needs database file 5. On the website a limited admin
+  keeps admin access; use the Staff role to keep someone out of the website admin area.
 - New accounts get a temporary password that is shown once. On first sign-in the POS asks the
   person to choose their own password. Anyone can also change their password in Settings → About.
 

@@ -12,7 +12,10 @@ interface AuthState {
   permissions: Set<Permission>;
   /** false when the POS migrations are not installed on the database yet */
   posReady: boolean;
+  /** Active admin with full access. False for staff and for limited admins. */
   isAdmin: boolean;
+  /** Admin account whose POS access a full admin has limited */
+  isLimitedAdmin: boolean;
   can: (p: Permission) => boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -47,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [permissions, setPermissions] = useState<Set<Permission>>(new Set());
   const [posReady, setPosReady] = useState(true);
+  const [fullAdmin, setFullAdmin] = useState(false);
 
   const loadPermissions = useCallback(async (p: Profile) => {
     const { data, error } = await supabase.rpc("pos_my_permissions");
@@ -55,11 +59,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // POS migrations not installed: admins can still use website-backed modules.
         setPosReady(false);
         setPermissions(p.role === "admin" ? new Set(PERMISSIONS) : new Set());
+        setFullAdmin(p.role === "admin");
         return;
       }
       throw new Error(friendlyError(error));
     }
+    let full = false;
+    if (p.role === "admin") {
+      // pos_is_admin() is false for an admin whose POS access has been limited.
+      const admin = await supabase.rpc("pos_is_admin");
+      if (admin.error) throw new Error(friendlyError(admin.error));
+      full = admin.data === true;
+    }
     setPosReady(true);
+    setFullAdmin(full);
     setPermissions(new Set((data as string[]).filter((x): x is Permission => (PERMISSIONS as readonly string[]).includes(x))));
   }, []);
 
@@ -69,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(null);
         setProfile(null);
         setPermissions(new Set());
+        setFullAdmin(false);
         return;
       }
       const p = await loadProfile(s.user.id);
@@ -137,7 +151,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       permissions,
       posReady,
-      isAdmin: profile?.role === "admin",
+      isAdmin: profile?.role === "admin" && fullAdmin,
+      isLimitedAdmin: profile?.role === "admin" && !fullAdmin,
       can: (p) => permissions.has(p),
       signIn,
       signOut,
@@ -145,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (profile) await loadPermissions(profile);
       },
     }),
-    [ready, session, profile, permissions, posReady, signIn, signOut, loadPermissions],
+    [ready, session, profile, permissions, posReady, fullAdmin, signIn, signOut, loadPermissions],
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
