@@ -1,9 +1,9 @@
-import { BrowserWindow, app, dialog, ipcMain, safeStorage, shell, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, app, dialog, ipcMain, net, safeStorage, shell, type IpcMainInvokeEvent } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { normalizeSupabaseUrl, validateConnection } from "../shared/connection";
-import type { IpcResult } from "../shared/ipc-types";
+import type { AdminUsersResponse, IpcResult } from "../shared/ipc-types";
 import { readDeviceSettings, writeDeviceSettings } from "./device-settings";
 import { log, logFilePath } from "./logger";
 import { listPrinters, printHtml, saveHtmlAsPdf } from "./printing";
@@ -12,6 +12,8 @@ import { secureGet, secureRemove, secureSet } from "./secure-store";
 // Every channel validates its input with zod and only answers the app's own window.
 
 const MAX_HTML = 2_000_000;
+// Website base address only (no path): https://ckmotors.lk or https://www.ckmotors.lk
+const WEBSITE_RE = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+\/?$/i;
 const sessionKey = z.string().regex(/^sb-[a-z0-9-]{1,64}-auth-token(-code-verifier)?$/);
 const printMode = z.enum(["receipt", "a4"]);
 const printRequest = z.object({
@@ -42,6 +44,7 @@ const settingsPatch = z
     sidebarCollapsed: z.boolean(),
     supabaseUrl: z.string().max(200),
     supabaseAnonKey: z.string().max(2000),
+    websiteUrl: z.string().trim().max(200).regex(WEBSITE_RE, "Enter the website address like https://ckmotors.lk").transform((u) => u.replace(/\/+$/, "")),
   })
   .partial()
   .strict()
@@ -58,6 +61,105 @@ const settingsPatch = z
   })
   .transform((v) => (v.supabaseUrl ? { ...v, supabaseUrl: normalizeSupabaseUrl(v.supabaseUrl), supabaseAnonKey: v.supabaseAnonKey!.trim() } : v));
 const logLevel = z.enum(["info", "warn", "error"]);
+
+// Admin user management is forwarded to the website's /api/admin/users, which holds the
+// service-role key on the server. The POS only sends the signed-in admin's access token.
+const accessToken = z.string().max(4096).regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+const userRole = z.enum(["admin", "staff"]);
+const fullName = z.string().trim().min(1).max(120);
+const phone = z.string().trim().max(30);
+const adminUsersRequest = z.union([
+  z.object({ accessToken, method: z.literal("GET") }).strict(),
+  z.object({
+    accessToken,
+    method: z.literal("POST"),
+    body: z.object({ full_name: fullName, email: z.string().trim().toLowerCase().max(254).email(), phone: phone.optional(), role: userRole }).strict(),
+  }).strict(),
+  z.object({ accessToken, method: z.literal("PATCH"), body: z.object({ id: z.string().uuid(), action: z.literal("reset") }).strict() }).strict(),
+  z.object({
+    accessToken,
+    method: z.literal("PATCH"),
+    body: z.object({ id: z.string().uuid(), action: z.literal("update").optional(), full_name: fullName, phone, role: userRole, status: z.enum(["active", "disabled"]) }).strict(),
+  }).strict(),
+]);
+
+// One HTTPS request through Chromium's network stack (system proxy and certificates).
+// Redirects are never followed automatically: the caller checks the target first, so the
+// access token is only ever sent to the configured website.
+function websiteRequest(url: URL, method: string, token: string, body?: string): Promise<{ status: number; text: string } | { redirectTo: string }> {
+  return new Promise((resolve, reject) => {
+    const request = net.request({ method, url: url.toString(), redirect: "manual", useSessionCookies: false, credentials: "omit" });
+    request.setHeader("Authorization", `Bearer ${token}`);
+    request.setHeader("Accept", "application/json");
+    if (body) request.setHeader("Content-Type", "application/json");
+    const timer = setTimeout(() => {
+      request.abort();
+      reject(new Error("The website did not answer in time. Check the internet connection."));
+    }, 20_000);
+    request.on("redirect", (_status, _method, redirectUrl) => {
+      clearTimeout(timer);
+      request.abort();
+      resolve({ redirectTo: redirectUrl });
+    });
+    request.on("response", (response) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > 2_000_000) {
+          request.abort();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        clearTimeout(timer);
+        resolve({ status: response.statusCode, text: Buffer.concat(chunks).toString("utf8") });
+      });
+      response.on("error", (e: Error) => {
+        clearTimeout(timer);
+        reject(e);
+      });
+    });
+    request.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    request.end(body);
+  });
+}
+
+async function callWebsiteUsersApi(req: z.infer<typeof adminUsersRequest>): Promise<AdminUsersResponse> {
+  const base = readDeviceSettings().websiteUrl.trim().replace(/\/+$/, "");
+  if (!WEBSITE_RE.test(base)) throw new Error("Set the website address in Settings → This computer.");
+  let url = new URL("/api/admin/users", base);
+  // Allow only https redirects between the bare domain and its www. form (same site).
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const allowedHosts = new Set([host, `www.${host}`]);
+  const body = "body" in req ? JSON.stringify(req.body) : undefined;
+  for (let hop = 0; hop < 3; hop++) {
+    const res = await websiteRequest(url, req.method, req.accessToken, body);
+    if ("redirectTo" in res) {
+      const next = new URL(res.redirectTo, url);
+      if (next.protocol !== "https:" || !allowedHosts.has(next.hostname.toLowerCase())) {
+        throw new Error(`The website redirected to an unexpected address (${next.host}). Check the website address in Settings.`);
+      }
+      url = new URL("/api/admin/users", next.origin);
+      continue;
+    }
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(res.text);
+    } catch {
+      parsed = null;
+    }
+    if (parsed === null || typeof parsed !== "object") {
+      throw new Error(`The website did not answer as expected (HTTP ${res.status}). Check the website address in Settings and that the website has been redeployed with POS support.`);
+    }
+    return { status: res.status, body: parsed };
+  }
+  throw new Error("The website redirected too many times. Check the website address in Settings.");
+}
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -140,6 +242,17 @@ export function registerIpc() {
   ipcMain.handle("settings:set", (event, patch: unknown) => {
     assertTrustedSender(event);
     return writeDeviceSettings(settingsPatch.parse(patch));
+  });
+
+  ipcMain.handle("admin:users", async (event, req: unknown) => {
+    assertTrustedSender(event);
+    try {
+      const parsed = adminUsersRequest.parse(req);
+      log("info", `Admin users request: ${parsed.method}${"body" in parsed && "action" in parsed.body && parsed.body.action === "reset" ? " (password reset)" : ""}`);
+      return { ok: true, data: await callWebsiteUsersApi(parsed) };
+    } catch (error) {
+      return errorResult(error);
+    }
   });
 
   ipcMain.handle("app:info", (event) => {

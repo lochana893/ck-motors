@@ -24,7 +24,7 @@ const AuthCtx = createContext<AuthState | null>(null);
 async function loadProfile(userId: string): Promise<Profile> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, email, phone, role, status")
+    .select("id, full_name, email, phone, role, status, must_change_password")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(friendlyError(error));

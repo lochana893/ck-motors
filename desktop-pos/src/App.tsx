@@ -14,6 +14,7 @@ import { Topbar } from "@/components/layout/Topbar";
 import { Spinner } from "@/components/ui/Display";
 import { LoginPage } from "@/modules/auth/LoginPage";
 import { ConnectionSetup } from "@/modules/auth/ConnectionSetup";
+import { ChangePasswordModal } from "@/modules/auth/ChangePasswordModal";
 import { DashboardPage } from "@/modules/dashboard/DashboardPage";
 import { PosPage } from "@/modules/pos/PosPage";
 import { RegisterPage } from "@/modules/register/RegisterPage";
@@ -66,6 +67,7 @@ function Shell() {
   const { ready, session, profile, can, isAdmin, posReady } = useAuth();
   const version = useVersion();
   const userId = session?.user.id;
+  const [pwPromptDone, setPwPromptDone] = useState(false);
 
   // Column names are detected per signed-in user (anonymous probes can be blocked by RLS).
   useEffect(() => {
@@ -104,6 +106,7 @@ function Shell() {
             </main>
           </div>
         </div>
+        <ChangePasswordModal open={Boolean(profile.must_change_password) && !pwPromptDone} temporary onClose={() => setPwPromptDone(true)} />
     </RegisterProvider>
   );
 }

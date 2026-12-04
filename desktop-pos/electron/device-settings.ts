@@ -16,6 +16,7 @@ const defaults: DeviceSettings = {
   sidebarCollapsed: false,
   supabaseUrl: "",
   supabaseAnonKey: "",
+  websiteUrl: "https://ckmotors.lk",
 };
 
 function file() {

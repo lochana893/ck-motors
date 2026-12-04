@@ -33,7 +33,7 @@ export const NAV: NavItem[] = [
   { path: "/payments", label: "Income & Payments", icon: Wallet, any: ["record_payments", "view_financials"], pos: true, section: "Finance" },
   { path: "/accounts", label: "Financial Accounts", icon: Landmark, any: ["view_financials", "manage_finance"], pos: true, section: "Finance" },
   { path: "/reports", label: "Reports", icon: BarChart3, any: ["view_reports"], section: "Finance" },
-  { path: "/staff", label: "Staff & Permissions", icon: ShieldCheck, any: [], adminOnly: true, pos: true, section: "Admin" },
+  { path: "/staff", label: "Staff & Permissions", icon: ShieldCheck, any: [], adminOnly: true, section: "Admin" },
   { path: "/settings", label: "Settings", icon: Settings, any: [], section: "Admin" },
   { path: "/audit", label: "Audit Logs", icon: ScrollText, any: ["view_audit_logs"], section: "Admin" },
 ];

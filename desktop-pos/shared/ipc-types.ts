@@ -43,6 +43,22 @@ export interface DeviceSettings {
   supabaseUrl: string;
   /** Supabase PUBLIC anon key. Validated so a service-role key can never be stored. */
   supabaseAnonKey: string;
+  /** Website address (https://ckmotors.lk). Used only for admin user management. */
+  websiteUrl: string;
+}
+
+export type AdminUserRole = "admin" | "staff";
+
+/** Requests forwarded to the website's /api/admin/users (which holds the service-role key). */
+export type AdminUsersRequest =
+  | { accessToken: string; method: "GET" }
+  | { accessToken: string; method: "POST"; body: { full_name: string; email: string; phone?: string; role: AdminUserRole } }
+  | { accessToken: string; method: "PATCH"; body: { id: string; action: "reset" } }
+  | { accessToken: string; method: "PATCH"; body: { id: string; action?: "update"; full_name: string; phone: string; role: AdminUserRole; status: "active" | "disabled" } };
+
+export interface AdminUsersResponse {
+  status: number;
+  body: unknown;
 }
 
 export interface AppInfo {
@@ -77,6 +93,9 @@ export interface CkBridge {
   settings: {
     get(): Promise<DeviceSettings>;
     set(patch: Partial<DeviceSettings>): Promise<DeviceSettings>;
+  };
+  adminUsers: {
+    request(req: AdminUsersRequest): Promise<IpcResult<AdminUsersResponse>>;
   };
   app: {
     info(): Promise<AppInfo>;

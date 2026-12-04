@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, UserCog } from "lucide-react";
+import { Copy, KeyRound, Pencil, ShieldCheck, UserCog, UserPlus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
+import { adminUsersRequest, type WebsiteUser } from "@/lib/adminUsers";
 import { throwIfError } from "@/lib/errors";
 import { fmtDate, titleCase } from "@/lib/format";
 import { PERMISSION_GROUPS, PERMISSION_PRESETS, type Permission } from "@/lib/permissions";
@@ -11,48 +12,234 @@ import type { Profile } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, Notice, PageHeader } from "@/components/ui/Display";
 import { DataTable } from "@/components/ui/DataTable";
-import { Checkbox } from "@/components/ui/Form";
+import { Checkbox, Field, Input, Select } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 
-type StaffRow = Profile & { perms: Permission[] };
+type StaffRow = Profile & { perms: Permission[]; must_change_password?: boolean | null };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function StaffPage() {
-  const { profile: me, refreshPermissions } = useAuth();
+  const { profile: me, isAdmin, refreshPermissions } = useAuth();
   const [editing, setEditing] = useState<StaffRow | null>(null);
+  const [account, setAccount] = useState<StaffRow | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [tempPassword, setTempPassword] = useState<{ name: string; email: string; password: string } | null>(null);
 
   const staff = useAsync(async () => {
-    const people = throwIfError(await supabase.from("profiles").select("id, full_name, email, phone, role, status, created_at").in("role", ["admin", "staff"]).order("role").order("full_name")) as Profile[];
-    const perms = throwIfError(await supabase.from("pos_user_permissions").select("user_id, permission")) as { user_id: string; permission: Permission }[];
-    return people.map<StaffRow>((p) => ({ ...p, perms: perms.filter((x) => x.user_id === p.id).map((x) => x.permission) }));
+    const people = throwIfError(await supabase.from("profiles").select("id, full_name, email, phone, role, status, must_change_password, created_at").in("role", ["admin", "staff"]).order("role").order("full_name")) as StaffRow[];
+    // Adding admins/staff works before the POS SQL files are applied; only POS permissions need them.
+    const permRes = await supabase.from("pos_user_permissions").select("user_id, permission");
+    const posReady = !permRes.error || !["PGRST205", "42P01"].includes(permRes.error.code ?? "");
+    const perms = (posReady ? throwIfError(permRes) : []) as { user_id: string; permission: Permission }[];
+    return { posReady, rows: people.map<StaffRow>((p) => ({ ...p, perms: perms.filter((x) => x.user_id === p.id).map((x) => x.permission) })) };
   }, []);
+  const posReady = staff.data?.posReady ?? true;
 
   return (
     <div className="p-6">
-      <PageHeader title="Staff & Permissions" subtitle="Choose what each staff member can do in the POS. Administrators always have full access." icon={<UserCog className="size-5" />} />
+      <PageHeader
+        title="Staff & Permissions"
+        subtitle="Add administrators and staff, and choose what each staff member can do in the POS. Administrators always have full access."
+        icon={<UserCog className="size-5" />}
+        actions={isAdmin ? <Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setCreating(true)}>Add admin / staff</Button> : undefined}
+      />
       <div className="mb-4">
-        <Notice>Staff accounts are created and deactivated on the website (Admin → Staff). Inactive accounts cannot use the POS even if they have permissions.</Notice>
+        <Notice>New accounts get a one-time temporary password. Give it to the person privately and ask them to change it after signing in. Inactive accounts cannot use the POS or the website admin area.</Notice>
       </div>
       <Card padded={false}>
         <DataTable
-          rows={staff.data}
+          rows={staff.data?.rows}
           loading={staff.loading}
           error={staff.error}
           onRetry={staff.reload}
           rowKey={(r) => r.id}
-          onRowClick={(r) => r.role === "staff" && setEditing(r)}
+          onRowClick={(r) => isAdmin && setAccount(r)}
           empty={<EmptyState title="No staff accounts" />}
           columns={[
-            { key: "n", header: "Name", cell: (r) => <div><div className="font-semibold">{r.full_name || "Unnamed"}{r.id === me?.id && <span className="ml-2 text-xs text-muted">(you)</span>}</div><div className="text-xs text-muted">{r.email}</div></div> },
+            { key: "n", header: "Name", cell: (r) => <div><div className="font-semibold">{r.full_name || "Unnamed"}{r.id === me?.id && <span className="ml-2 text-xs text-muted">(you)</span>}</div><div className="text-xs text-muted">{r.email}{r.phone ? ` · ${r.phone}` : ""}</div></div> },
             { key: "r", header: "Role", cell: (r) => <Badge tone={r.role === "admin" ? "brand" : "info"}>{titleCase(r.role)}</Badge> },
-            { key: "s", header: "Account", cell: (r) => <Badge tone={r.status === "active" ? "ok" : "neutral"}>{titleCase(r.status)}</Badge> },
-            { key: "p", header: "POS access", cell: (r) => (r.role === "admin" ? <span className="text-muted">Full access</span> : r.perms.length ? `${r.perms.length} permissions` : <span className="text-subtle">No access</span>) },
+            { key: "s", header: "Account", cell: (r) => <div className="flex flex-wrap gap-1"><Badge tone={r.status === "active" ? "ok" : "neutral"}>{titleCase(r.status)}</Badge>{r.must_change_password && <Badge tone="warn">Temporary password</Badge>}</div> },
+            { key: "p", header: "POS access", cell: (r) => (r.role === "admin" ? <span className="text-muted">Full access</span> : !posReady ? <span className="text-subtle">After POS database update</span> : r.perms.length ? `${r.perms.length} permissions` : <span className="text-subtle">No access</span>) },
             { key: "j", header: "Since", cell: (r) => fmtDate(r.created_at) },
-            { key: "e", header: "", cell: (r) => (r.role === "staff" ? <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing(r); }}>Permissions</Button> : null) },
+            {
+              key: "e",
+              header: "",
+              cell: (r) => (
+                <div className="flex justify-end gap-1">
+                  {r.role === "staff" && posReady && <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing(r); }}>Permissions</Button>}
+                  {isAdmin && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setAccount(r); }}>Account</Button>}
+                </div>
+              ),
+            },
           ]}
         />
       </Card>
       <PermissionEditor staff={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); staff.reload(); void refreshPermissions(); }} />
+      <CreateUserModal
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(u, password) => { setCreating(false); staff.reload(); setTempPassword({ name: u.full_name ?? "", email: u.email ?? "", password }); }}
+      />
+      <AccountModal
+        user={account}
+        isMe={account?.id === me?.id}
+        onClose={() => setAccount(null)}
+        onSaved={() => { setAccount(null); staff.reload(); }}
+        onReset={(u, password) => { setAccount(null); staff.reload(); setTempPassword({ name: u.full_name ?? "", email: u.email ?? "", password }); }}
+      />
+      <TempPasswordModal info={tempPassword} onClose={() => setTempPassword(null)} />
     </div>
+  );
+}
+
+function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (u: WebsiteUser, password: string) => void }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ full_name: "", email: "", phone: "", role: "staff" as "admin" | "staff" });
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { if (open) { setForm({ full_name: "", email: "", phone: "", role: "staff" }); setTouched(false); } }, [open]);
+
+  const nameError = !form.full_name.trim() ? "Full name is required" : null;
+  const emailError = !EMAIL_RE.test(form.email.trim()) ? "Enter a valid email address" : null;
+
+  const save = useSubmit(async () => {
+    setTouched(true);
+    if (nameError || emailError) return;
+    const res = await adminUsersRequest<{ user: WebsiteUser; temporaryPassword: string }>({
+      method: "POST",
+      body: { full_name: form.full_name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim() || undefined, role: form.role },
+    });
+    toast.success(`${form.role === "admin" ? "Administrator" : "Staff"} account created for ${res.user.full_name ?? form.full_name}`);
+    onCreated(res.user, res.temporaryPassword);
+  });
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add administrator or staff"
+      subtitle="The account is created on the website, so the same email and password work on the website and in the POS."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.busy} icon={<UserPlus className="size-4" />} onClick={() => void save.run()}>Create account</Button></>}
+    >
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
+        <Field label="Full name" required error={touched ? nameError : null}><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} autoFocus maxLength={120} /></Field>
+        <Field label="Email (used to sign in)" required error={touched ? emailError : null}><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={254} spellCheck={false} /></Field>
+        <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} placeholder="07X XXX XXXX" /></Field>
+        <Field label="Role" required hint={form.role === "admin" ? "Administrators have full access to the POS and the website admin area, including adding other admins." : "Staff can sign in; choose their POS permissions after creating the account."}>
+          <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "admin" | "staff" })}>
+            <option value="staff">Staff</option>
+            <option value="admin">Administrator</option>
+          </Select>
+        </Field>
+        {save.error && <p className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">{save.error}</p>}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
+  );
+}
+
+function AccountModal({ user, isMe, onClose, onSaved, onReset }: {
+  user: StaffRow | null; isMe: boolean; onClose: () => void; onSaved: () => void; onReset: (u: StaffRow, password: string) => void;
+}) {
+  const toast = useToast();
+  const [form, setForm] = useState({ full_name: "", phone: "", role: "staff" as "admin" | "staff", status: "active" as "active" | "disabled" });
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (user) {
+      setForm({ full_name: user.full_name ?? "", phone: user.phone ?? "", role: user.role === "admin" ? "admin" : "staff", status: user.status === "active" ? "active" : "disabled" });
+      setConfirmReset(false);
+    }
+  }, [user]);
+
+  const save = useSubmit(async () => {
+    if (!user) return;
+    if (!form.full_name.trim()) throw new Error("Full name is required");
+    // The website replaces name and phone on every update, so the current values are always sent.
+    await adminUsersRequest({ method: "PATCH", body: { id: user.id, action: "update", full_name: form.full_name.trim(), phone: form.phone.trim(), role: form.role, status: form.status } });
+    toast.success("Account updated");
+    onSaved();
+  });
+  const reset = useSubmit(async () => {
+    if (!user) return;
+    const res = await adminUsersRequest<{ temporaryPassword: string }>({ method: "PATCH", body: { id: user.id, action: "reset" } });
+    onReset(user, res.temporaryPassword);
+  });
+
+  return (
+    <Modal
+      open={Boolean(user)}
+      onClose={onClose}
+      title={`Account · ${user?.full_name ?? ""}`}
+      subtitle={user?.email ?? undefined}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.busy} onClick={() => void save.run()}>Save changes</Button></>}
+    >
+      <div className="flex flex-col gap-4">
+        <Field label="Full name" required><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} maxLength={120} /></Field>
+        <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} /></Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Role" hint={isMe ? "You cannot remove your own administrator access." : undefined}>
+            <Select value={form.role} disabled={isMe} onChange={(e) => setForm({ ...form, role: e.target.value as "admin" | "staff" })}>
+              <option value="staff">Staff</option>
+              <option value="admin">Administrator</option>
+            </Select>
+          </Field>
+          <Field label="Account status">
+            <Select value={form.status} disabled={isMe} onChange={(e) => setForm({ ...form, status: e.target.value as "active" | "disabled" })}>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled (cannot sign in)</option>
+            </Select>
+          </Field>
+        </div>
+        {save.error && <p className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">{save.error}</p>}
+
+        {!isMe && (
+          <div className="rounded-lg border border-line p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold">Reset password</div>
+                <div className="text-xs text-muted">Creates a new temporary password. The old password stops working immediately.</div>
+              </div>
+              {!confirmReset
+                ? <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => setConfirmReset(true)}>Reset…</Button>
+                : <Button size="sm" variant="danger" loading={reset.busy} onClick={() => void reset.run()}>Yes, reset password</Button>}
+            </div>
+            {reset.error && <p className="mt-2 text-sm text-bad">{reset.error}</p>}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function TempPasswordModal({ info, onClose }: { info: { name: string; email: string; password: string } | null; onClose: () => void }) {
+  const toast = useToast();
+  const copy = async () => {
+    if (!info) return;
+    try {
+      await navigator.clipboard.writeText(info.password);
+      toast.success("Password copied");
+    } catch {
+      toast.error("Could not copy — select the password and copy it manually.");
+    }
+  };
+  return (
+    <Modal
+      open={Boolean(info)}
+      onClose={onClose}
+      title="Temporary password"
+      subtitle={info ? `${info.name} · ${info.email}` : undefined}
+      footer={<Button variant="primary" onClick={onClose}>Done — I have saved it</Button>}
+    >
+      {info && (
+        <div className="flex flex-col gap-4">
+          <Notice tone="warn">This password is shown only once. Give it to {info.name || "the user"} privately (not in a group chat) and ask them to change it after their first sign-in.</Notice>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 select-all rounded-lg border border-line bg-canvas px-4 py-3 font-mono text-lg tracking-wide">{info.password}</code>
+            <Button icon={<Copy className="size-4" />} onClick={() => void copy()}>Copy</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -75,7 +262,7 @@ function PermissionEditor({ staff, onClose, onSaved }: { staff: StaffRow | null;
       onClose={onClose}
       size="lg"
       title={`POS permissions · ${staff?.full_name ?? ""}`}
-      subtitle={staff?.status !== "active" ? "This account is inactive on the website, so it cannot sign in to the POS." : "Changes apply the next time this person signs in or refreshes."}
+      subtitle={staff?.status !== "active" ? "This account is disabled, so it cannot sign in to the POS." : "Changes apply the next time this person signs in or refreshes."}
       footer={
         <>
           <div className="mr-auto flex flex-wrap gap-1.5">

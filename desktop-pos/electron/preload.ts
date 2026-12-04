@@ -21,6 +21,9 @@ const bridge: CkBridge = {
     get: () => ipcRenderer.invoke("settings:get"),
     set: (patch) => ipcRenderer.invoke("settings:set", patch),
   },
+  adminUsers: {
+    request: (req) => ipcRenderer.invoke("admin:users", req),
+  },
   app: {
     info: () => ipcRenderer.invoke("app:info"),
     log: (level, message) => ipcRenderer.send("app:log", level, message),

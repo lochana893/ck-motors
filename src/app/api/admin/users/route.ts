@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { isProtectedOwnerEmail } from "@/lib/protected-owner";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -17,7 +17,16 @@ function temporaryPassword() {
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
 }
 
-async function getAdminContext() {
+// The desktop POS has no website cookies, so it sends its Supabase access token as
+// "Authorization: Bearer <token>". The token is verified with Supabase; the same active-admin
+// check below applies to both paths.
+function bearerToken(request?: Request) {
+  const header = request?.headers.get("authorization") || "";
+  const match = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(header.trim());
+  return match ? match[1] : null;
+}
+
+async function getAdminContext(request?: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const adminClient = getSupabaseAdminClient();
@@ -25,11 +34,17 @@ async function getAdminContext() {
     return { error: "Admin user management requires server-side Supabase configuration.", status: 503 as const };
   }
 
-  const cookieStore = await cookies();
-  const authClient = createServerClient(url, anonKey, {
-    cookies: { getAll: () => cookieStore.getAll(), setAll() {} },
-  });
-  const { data: { user } } = await authClient.auth.getUser();
+  let user: User | null = null;
+  const token = bearerToken(request);
+  if (token) {
+    user = (await adminClient.auth.getUser(token)).data.user;
+  } else {
+    const cookieStore = await cookies();
+    const authClient = createServerClient(url, anonKey, {
+      cookies: { getAll: () => cookieStore.getAll(), setAll() {} },
+    });
+    user = (await authClient.auth.getUser()).data.user;
+  }
   if (!user) return { error: "You must be signed in.", status: 401 as const };
 
   const { data: profile, error } = await adminClient
@@ -64,8 +79,8 @@ async function hasRelatedData(client: SupabaseClient, userId: string) {
   return checks.some((result) => (result.count || 0) > 0);
 }
 
-export async function GET() {
-  const context = await getAdminContext();
+export async function GET(request: Request) {
+  const context = await getAdminContext(request);
   if ("error" in context) return NextResponse.json({ error: context.error }, { status: context.status });
   const { data, error } = await context.adminClient
     .from("profiles")
@@ -77,7 +92,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const context = await getAdminContext();
+  const context = await getAdminContext(request);
   if ("error" in context) return NextResponse.json({ error: context.error }, { status: context.status });
   const body = (await request.json()) as { full_name?: string; email?: string; phone?: string; role?: Role };
   const fullName = body.full_name?.trim();
@@ -114,7 +129,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const context = await getAdminContext();
+  const context = await getAdminContext(request);
   if ("error" in context) return NextResponse.json({ error: context.error }, { status: context.status });
   const body = (await request.json()) as { id?: string; action?: "update" | "reset"; full_name?: string; phone?: string; role?: Role; status?: Status };
   if (!body.id) return NextResponse.json({ error: "A user ID is required." }, { status: 400 });
@@ -160,7 +175,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const context = await getAdminContext();
+  const context = await getAdminContext(request);
   if ("error" in context) return NextResponse.json({ error: context.error }, { status: context.status });
   const body = (await request.json()) as { id?: string };
   if (!body.id) return NextResponse.json({ error: "A user ID is required." }, { status: 400 });

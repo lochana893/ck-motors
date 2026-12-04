@@ -28,6 +28,19 @@ vehicles, inventory, suppliers); the POS-only screens show "POS database update 
 4. As an admin, open **Staff & Permissions** to grant POS rights. Then go to **Settings** to
    enter business details, choose the receipt printer and A4 printer, and create a cash register.
 
+### Adding administrators and staff
+
+Admins can add administrators and staff in **Staff & Permissions → Add admin / staff**. They can
+also edit an account's role or status and reset its password. The POS does not hold the
+service-role key. It sends the signed-in admin's access token to the website's existing
+`/api/admin/users` endpoint, which checks for an active admin and creates the account on the server.
+- This needs the website version that accepts the POS token (`src/app/api/admin/users/route.ts`,
+  committed on the `desktop-pos` branch). **Until that is merged and the website is redeployed,
+  the POS shows "The website did not accept this sign-in".**
+- The website address is set in Settings → This computer (default `https://ckmotors.lk`).
+- New accounts get a temporary password that is shown once. On first sign-in the POS asks the
+  person to choose their own password. Anyone can also change their password in Settings → About.
+
 Uninstalling removes the program but keeps this computer's settings
 (`%APPDATA%\CK Motors POS`). No business data is stored on the computer; everything lives in Supabase.
 

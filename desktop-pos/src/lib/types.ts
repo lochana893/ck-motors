@@ -16,6 +16,8 @@ export interface Profile {
   city?: string | null;
   district?: string | null;
   created_at?: string;
+  /** Set by the website when an admin creates the account or resets its password. */
+  must_change_password?: boolean | null;
 }
 
 export interface Vehicle {

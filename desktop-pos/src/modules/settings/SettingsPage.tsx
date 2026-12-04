@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, Monitor, Printer, RefreshCw, Settings, Store } from "lucide-react";
+import { FolderOpen, KeyRound, Monitor, Printer, RefreshCw, Settings, Store } from "lucide-react";
+import { ChangePasswordModal } from "@/modules/auth/ChangePasswordModal";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
 import { useSettings } from "@/context/SettingsContext";
@@ -162,9 +163,34 @@ function DeviceSettingsTab() {
               {registers.filter((r) => r.is_active).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </Select>
           </Field>
+          <WebsiteUrlField />
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Website address used by Staff & Permissions to add admins/staff (through the website's secure API). */
+function WebsiteUrlField() {
+  const { isAdmin } = useAuth();
+  const { device, updateDevice } = useSettings();
+  const toast = useToast();
+  const [value, setValue] = useState(device?.websiteUrl ?? "");
+  useEffect(() => setValue(device?.websiteUrl ?? ""), [device?.websiteUrl]);
+  const save = useSubmit(async () => {
+    const v = value.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v)) throw new Error("Enter the address like https://ckmotors.lk");
+    await updateDevice({ websiteUrl: v });
+    toast.success("Website address saved");
+  });
+  if (!isAdmin || !device) return null;
+  return (
+    <Field label="Website address" hint="Used to add administrators and staff from Staff & Permissions" error={save.error}>
+      <div className="flex gap-2">
+        <Input className="flex-1" value={value} onChange={(e) => setValue(e.target.value)} placeholder="https://ckmotors.lk" spellCheck={false} />
+        <Button loading={save.busy} disabled={value.trim().replace(/\/+$/, "") === device.websiteUrl} onClick={() => void save.run()}>Save</Button>
+      </div>
+    </Field>
   );
 }
 
@@ -202,6 +228,7 @@ function AboutTab() {
   const info = useAsync(() => window.ck.app.info(), []);
   const { profile, posReady, isAdmin, signOut } = useAuth();
   const i = info.data;
+  const [pwOpen, setPwOpen] = useState(false);
   return (
     <Card title="CK Motors POS" subtitle="Desktop point of sale for CK Motors Vehicle Service Center" className="max-w-3xl" actions={<Monitor className="size-5 text-subtle" />}>
       {i && (
@@ -216,6 +243,7 @@ function AboutTab() {
         ]} />
       )}
       <div className="mt-4 flex gap-2">
+        <Button icon={<KeyRound className="size-4" />} onClick={() => setPwOpen(true)}>Change my password</Button>
         <Button icon={<FolderOpen className="size-4" />} onClick={() => void window.ck.app.openLogsFolder()}>Open logs folder</Button>
         {isAdmin && connectionSource === "device" && (
           <Button
@@ -229,6 +257,7 @@ function AboutTab() {
           </Button>
         )}
       </div>
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </Card>
   );
 }
