@@ -148,7 +148,7 @@ export function Topbar() {
   const navigate = useNavigate();
   const { posReady } = useAuth();
   const { session: reg, registers } = useRegister();
-  const { items } = useNotifications();
+  const { items, dismiss, dismissAll } = useNotifications();
   const [bellOpen, setBellOpen] = useState(false);
   const regName = registers.find((r) => r.id === reg?.register_id)?.name;
 
@@ -182,10 +182,13 @@ export function Topbar() {
           <>
             <div className="fixed inset-0 z-30" onClick={() => setBellOpen(false)} />
             <div className="absolute right-0 z-40 mt-2 w-96 overflow-hidden rounded-xl border border-line bg-card shadow-2xl">
-              <div className="border-b border-line px-4 py-3 text-sm font-semibold">Notifications</div>
+              <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                <span className="text-sm font-semibold">Notifications</span>
+                {items.length > 0 && <button onClick={() => { dismissAll(); setBellOpen(false); }} className="text-xs font-medium text-muted hover:text-ink">Clear all</button>}
+              </div>
               {items.length === 0 && <div className="px-4 py-6 text-center text-sm text-muted">You're all caught up.</div>}
               {items.map((n) => (
-                <button key={n.key} onClick={() => { navigate(n.path); setBellOpen(false); }} className="flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-card-2">
+                <button key={n.key} onClick={() => { dismiss(n); navigate(n.path); setBellOpen(false); }} className="flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-card-2">
                   <span className={clsx("mt-1.5 size-2 shrink-0 rounded-full", n.tone === "bad" && "bg-bad", n.tone === "warn" && "bg-warn", n.tone === "info" && "bg-info", n.tone === "ok" && "bg-ok")} />
                   <span>
                     <span className="block text-sm font-medium text-ink">{n.title}</span>

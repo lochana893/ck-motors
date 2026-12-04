@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
@@ -11,11 +11,37 @@ export interface AppNotification {
   path: string;
 }
 
+// A dismissed notification stays hidden until its text changes (e.g. "1 job card" becomes
+// "2 job cards"), so new work always shows again. Remembered on this computer, per user.
+const signature = (n: AppNotification) => `${n.key}|${n.title}`;
+const storageKey = (userId: string) => `ck.dismissedNotifications.${userId}`;
+
+function readDismissed(userId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(storageKey(userId));
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").slice(0, 100) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDismissed(userId: string, set: Set<string>) {
+  try {
+    localStorage.setItem(storageKey(userId), JSON.stringify([...set]));
+  } catch {
+    // Storage unavailable: dismissals last until the app is closed.
+  }
+}
+
 /** Derived from live data (no extra tables): one entry per condition, so no duplicates. */
-export function useNotifications(): { items: AppNotification[]; refresh: () => void } {
+export function useNotifications(): { items: AppNotification[]; refresh: () => void; dismiss: (n: AppNotification) => void; dismissAll: () => void } {
   const { session, can, posReady } = useAuth();
   const { session: reg } = useRegister();
-  const [items, setItems] = useState<AppNotification[]>([]);
+  const [all, setAll] = useState<AppNotification[]>([]);
+  const userId = session?.user.id ?? "";
+  const [dismissed, setDismissed] = useState<Set<string>>(() => (userId ? readDismissed(userId) : new Set()));
+  useEffect(() => { setDismissed(userId ? readDismissed(userId) : new Set()); }, [userId]);
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -47,7 +73,7 @@ export function useNotifications(): { items: AppNotification[]; refresh: () => v
     } catch (err) {
       window.ck.app.log("warn", `notifications: ${(err as Error).message}`);
     }
-    setItems(next);
+    setAll(next);
   }, [session, can, posReady, reg]);
 
   useEffect(() => {
@@ -56,5 +82,29 @@ export function useNotifications(): { items: AppNotification[]; refresh: () => v
     return () => clearInterval(t);
   }, [refresh]);
 
-  return { items, refresh };
+  // Forget dismissals for conditions that no longer exist, so the list cannot grow forever.
+  useEffect(() => {
+    if (!userId || all.length === 0) return;
+    const live = new Set(all.map(signature));
+    const kept = new Set([...dismissed].filter((s) => live.has(s)));
+    if (kept.size !== dismissed.size) {
+      setDismissed(kept);
+      writeDismissed(userId, kept);
+    }
+  }, [all, dismissed, userId]);
+
+  const update = useCallback((add: AppNotification[]) => {
+    setDismissed((prev) => {
+      const next = new Set(prev);
+      for (const n of add) next.add(signature(n));
+      if (userId) writeDismissed(userId, next);
+      return next;
+    });
+  }, [userId]);
+
+  const items = useMemo(() => all.filter((n) => !dismissed.has(signature(n))), [all, dismissed]);
+  const dismiss = useCallback((n: AppNotification) => update([n]), [update]);
+  const dismissAll = useCallback(() => update(all), [update, all]);
+
+  return { items, refresh, dismiss, dismissAll };
 }
