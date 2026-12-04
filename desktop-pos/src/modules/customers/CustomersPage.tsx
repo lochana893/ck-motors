@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Car, Receipt, Users } from "lucide-react";
+import { Car, Pencil, Receipt, Users } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useAsync, useDebounced } from "@/hooks/useAsync";
+import { useToast } from "@/context/ToastContext";
+import { useAsync, useDebounced, useSubmit } from "@/hooks/useAsync";
 import { customerVehicles, pgSafe } from "@/lib/api";
 import { saveCsv } from "@/lib/csv";
 import { throwIfError } from "@/lib/errors";
@@ -12,6 +13,7 @@ import type { JobCard, Profile, Sale, ServiceRecord } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, ErrorBanner, KeyValue, Notice, PageHeader, Spinner, StatCard, Tabs } from "@/components/ui/Display";
 import { DataTable } from "@/components/ui/DataTable";
+import { Field, Input, Select } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { SearchBox, Toolbar } from "@/components/ui/Toolbar";
 import { SaleDetailModal, SaleStatusBadge } from "../sales/SaleActions";
@@ -83,23 +85,24 @@ export function CustomersPage() {
           ]}
         />
       </Card>
-      <CustomerDetail id={openId} onClose={() => setOpenId(null)} />
+      <CustomerDetail id={openId} onClose={() => setOpenId(null)} onChanged={list.reload} />
     </div>
   );
 }
 
 type Tab = "vehicles" | "invoices" | "jobs" | "services";
 
-export function CustomerDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function CustomerDetail({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged?: () => void }) {
   const navigate = useNavigate();
-  const { posReady } = useAuth();
+  const { posReady, isAdmin } = useAuth();
+  const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<Tab>("vehicles");
   const [saleId, setSaleId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const data = useAsync(async () => {
     if (!id) return null;
-    const profile = throwIfError(await supabase.from("profiles").select("*").eq("id", id).single()) as Profile & { address_line1?: string; city?: string; district?: string };
+    const profile = throwIfError(await supabase.from("profiles").select("*").eq("id", id).single()) as CustomerProfile;
     const [vehicles, sales, jobs, services] = await Promise.all([
       customerVehicles(id),
       posReady ? supabase.from("pos_sales").select("*").eq("customer_id", id).order("created_at", { ascending: false }).limit(500).then((r) => (r.data ?? []) as Sale[]) : Promise.resolve([] as Sale[]),
@@ -124,7 +127,12 @@ export function CustomerDetail({ id, onClose }: { id: string | null; onClose: ()
         size="xl"
         title={d?.profile.full_name || "Customer"}
         subtitle={d ? [d.profile.phone, d.profile.email].filter(Boolean).join(" · ") : undefined}
-        footer={d && <Button variant="primary" icon={<Receipt className="size-4" />} onClick={() => navigate(`/pos?customer=${d.profile.id}`)}>New sale for customer</Button>}
+        footer={d && (
+          <>
+            {isAdmin && <Button className="mr-auto" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit details</Button>}
+            <Button variant="primary" icon={<Receipt className="size-4" />} onClick={() => navigate(`/pos?customer=${d.profile.id}`)}>New sale for customer</Button>
+          </>
+        )}
       >
         {data.loading && !d ? <Spinner /> : data.error ? <ErrorBanner message={data.error} onRetry={data.reload} /> : d && (
           <div className="flex flex-col gap-5">
@@ -135,7 +143,7 @@ export function CustomerDetail({ id, onClose }: { id: string | null; onClose: ()
               <StatCard label="Service visits" value={d.services.length} />
             </div>
             <KeyValue cols={3} items={[
-              { label: "Address", value: [d.profile.address_line1, d.profile.city, d.profile.district].filter(Boolean).join(", ") || "—" },
+              { label: "Address", value: [d.profile.address_line1, d.profile.address_line2, d.profile.city, d.profile.district, d.profile.postal_code].filter(Boolean).join(", ") || "—" },
               { label: "Account status", value: titleCase(d.profile.status) },
               { label: "Customer since", value: fmtDate(d.profile.created_at) },
             ]} />
@@ -191,7 +199,74 @@ export function CustomerDetail({ id, onClose }: { id: string | null; onClose: ()
           </div>
         )}
       </Modal>
+      <CustomerEditor customer={editing ? d?.profile ?? null : null} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setTick((t) => t + 1); onChanged?.(); }} />
       <SaleDetailModal saleId={saleId} onClose={() => setSaleId(null)} onChanged={() => setTick((t) => t + 1)} />
     </>
+  );
+}
+
+type CustomerProfile = Profile & { address_line1?: string | null; address_line2?: string | null; city?: string | null; district?: string | null; postal_code?: string | null };
+
+/** Same fields and rules as the website's admin "Edit customer" form (admins only). The email
+ *  is the customer's sign-in address, so it is not changed here. */
+function CustomerEditor({ customer, onClose, onSaved }: { customer: CustomerProfile | null; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const empty = { full_name: "", phone: "", address_line1: "", address_line2: "", city: "", district: "", postal_code: "", status: "active" };
+  const [f, setF] = useState(empty);
+  useEffect(() => {
+    if (customer) setF({
+      full_name: customer.full_name ?? "", phone: customer.phone ?? "", address_line1: customer.address_line1 ?? "", address_line2: customer.address_line2 ?? "",
+      city: customer.city ?? "", district: customer.district ?? "", postal_code: customer.postal_code ?? "", status: customer.status === "disabled" ? "disabled" : "active",
+    });
+  }, [customer]);
+  const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+
+  const save = useSubmit(async () => {
+    if (!customer) return;
+    if (!f.full_name.trim()) throw new Error("Customer name is required.");
+    if (f.status !== customer.status && !window.confirm(`${f.status === "disabled" ? "Disable" : "Enable"} ${f.full_name.trim()}'s website account?`)) return;
+    const clean = (v: string) => v.trim() || null;
+    const rows = throwIfError(await supabase.from("profiles").update({
+      full_name: f.full_name.trim(),
+      phone: clean(f.phone),
+      address_line1: clean(f.address_line1),
+      address_line2: clean(f.address_line2),
+      city: clean(f.city),
+      district: clean(f.district),
+      postal_code: clean(f.postal_code),
+      status: f.status,
+    }).eq("id", customer.id).eq("role", "customer").select("id")) as { id: string }[];
+    if (!rows.length) throw new Error("The customer could not be updated. Only active administrators can edit customers.");
+    toast.success("Customer details saved");
+    onSaved();
+  });
+
+  return (
+    <Modal
+      open={Boolean(customer)}
+      onClose={onClose}
+      title="Edit customer"
+      subtitle={customer?.email ?? undefined}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.busy} onClick={() => void save.run()}>Save changes</Button></>}
+    >
+      <form className="grid grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
+        <Field label="Full name" required className="col-span-2"><Input value={f.full_name} onChange={set("full_name")} maxLength={120} autoFocus /></Field>
+        <Field label="Phone"><Input value={f.phone} onChange={set("phone")} maxLength={30} placeholder="07X XXX XXXX" /></Field>
+        <Field label="Email (sign-in)" hint="The sign-in email cannot be changed here"><Input value={customer?.email ?? ""} disabled /></Field>
+        <Field label="Address line 1" className="col-span-2"><Input value={f.address_line1} onChange={set("address_line1")} maxLength={150} /></Field>
+        <Field label="Address line 2" className="col-span-2"><Input value={f.address_line2} onChange={set("address_line2")} maxLength={150} /></Field>
+        <Field label="City"><Input value={f.city} onChange={set("city")} maxLength={80} /></Field>
+        <Field label="District"><Input value={f.district} onChange={set("district")} maxLength={80} /></Field>
+        <Field label="Postal code"><Input value={f.postal_code} onChange={set("postal_code")} maxLength={20} /></Field>
+        <Field label="Website account">
+          <Select value={f.status} onChange={set("status")}>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled (cannot sign in)</option>
+          </Select>
+        </Field>
+        {save.error && <p className="col-span-2 rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">{save.error}</p>}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
   );
 }
