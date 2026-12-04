@@ -1,7 +1,7 @@
 {
   "name": "ck-motors-pos",
   "productName": "CK Motors POS",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "CK Motors Vehicle Service Center — desktop point of sale and workshop management",
   "author": "CK Motors",
   "private": true,

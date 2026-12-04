@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
+import { todayLK } from "@/lib/format";
+import { BOOKINGS_CHANGED } from "@/app/useBookingAlerts";
 
 export interface AppNotification {
   key: string;
@@ -59,9 +61,10 @@ export function useNotifications(): { items: AppNotification[]; refresh: () => v
         const ready = rows.filter((r) => r.status === "ready").length;
         if (pending) next.push({ key: "pending-jobs", tone: "info", title: `${pending} job card${pending > 1 ? "s" : ""} waiting to start`, detail: "Draft or booked", path: "/workshop?status=pending" });
         if (ready) next.push({ key: "ready-jobs", tone: "ok", title: `${ready} vehicle${ready > 1 ? "s" : ""} ready for delivery`, detail: "Completed jobs awaiting collection", path: "/workshop?status=ready" });
-        const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-        const b = await supabase.from("bookings").select("id", { count: "exact", head: true }).gte("created_at", since);
-        if (!b.error && b.count) next.push({ key: "bookings", tone: "info", title: `${b.count} new booking${b.count > 1 ? "s" : ""} (24h)`, detail: "From the website", path: "/workshop" });
+        const pb = await supabase.from("bookings").select("id", { count: "exact", head: true }).eq("status", "pending");
+        if (!pb.error && pb.count) next.push({ key: "pending-bookings", tone: "warn", title: `${pb.count} booking${pb.count > 1 ? "s" : ""} waiting for confirmation`, detail: "From the website — confirm or reschedule", path: "/bookings?filter=pending" });
+        const tb = await supabase.from("bookings").select("id", { count: "exact", head: true }).eq("booking_date", todayLK()).in("status", ["pending", "confirmed"]);
+        if (!tb.error && tb.count) next.push({ key: "today-bookings", tone: "info", title: `${tb.count} booked vehicle${tb.count > 1 ? "s" : ""} expected today`, detail: "Open a job card when each vehicle arrives", path: "/bookings?filter=today" });
       }
       if (posReady && (can("record_payments") || can("view_financials"))) {
         const { count } = await supabase.from("pos_sales").select("id", { count: "exact", head: true }).in("status", ["partial", "unpaid"]);
@@ -79,7 +82,9 @@ export function useNotifications(): { items: AppNotification[]; refresh: () => v
   useEffect(() => {
     void refresh();
     const t = setInterval(() => void refresh(), 60_000);
-    return () => clearInterval(t);
+    const onBooking = () => void refresh();
+    window.addEventListener(BOOKINGS_CHANGED, onBooking);
+    return () => { clearInterval(t); window.removeEventListener(BOOKINGS_CHANGED, onBooking); };
   }, [refresh]);
 
   // Forget dismissals for conditions that no longer exist, so the list cannot grow forever.

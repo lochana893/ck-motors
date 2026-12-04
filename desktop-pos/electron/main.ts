@@ -94,9 +94,10 @@ process.on("unhandledRejection", (reason) => log("error", `Unhandled rejection: 
 
 app.whenReady().then(() => {
   log("info", `CK Motors POS ${app.getVersion()} starting (electron ${process.versions.electron})`);
-  // Deny camera, microphone, notifications, geolocation etc.
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // Only desktop notifications (new website bookings) are allowed; camera, microphone,
+  // location, clipboard-read etc. stay denied.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "notifications"));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "notifications");
 
   if (!isDev) Menu.setApplicationMenu(null);
   registerIpc();

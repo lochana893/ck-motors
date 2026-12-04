@@ -35,7 +35,9 @@ export function WorkshopPage() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    if (params.get("status")) setParams({}, { replace: true });
+    const open = params.get("open");
+    if (open) setOpenId(open);
+    if (params.get("status") || open) setParams({}, { replace: true });
   }, [params, setParams]);
 
   const techs = useAsync(listTechnicians, []);
@@ -101,8 +103,19 @@ export function WorkshopPage() {
   );
 }
 
-function CreateJobCardModal({ open, technicians, onClose, onCreated }: { open: boolean; technicians: Technician[]; onClose: () => void; onCreated: (id: string) => void }) {
-  const { session } = useAuth();
+/** A website booking whose vehicle has arrived: the job card is linked to it (booking_id). */
+export interface BookingForJobCard {
+  id: string;
+  reference: string;
+  customer: Profile;
+  vehicle: Vehicle;
+  mileage: number | null;
+  complaint: string | null;
+  services: string | null;
+}
+
+export function CreateJobCardModal({ open, technicians, onClose, onCreated, booking }: { open: boolean; technicians: Technician[]; onClose: () => void; onCreated: (id: string) => void; booking?: BookingForJobCard | null }) {
+  const { session, isAdmin } = useAuth();
   const toast = useToast();
   const [customer, setCustomer] = useState<Profile | null>(null);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
@@ -110,19 +123,27 @@ function CreateJobCardModal({ open, technicians, onClose, onCreated }: { open: b
 
   useEffect(() => {
     if (open) {
-      setCustomer(null);
-      setVehicle(null);
-      setF({ mileage: "", fuel: "", complaint: "", inspection: "", services: "", tech: "", eta: "", notes: "" });
+      setCustomer(booking?.customer ?? null);
+      setVehicle(booking?.vehicle ?? null);
+      setF({
+        mileage: booking?.mileage != null ? String(booking.mileage) : "",
+        fuel: "", complaint: booking?.complaint ?? "", inspection: "", services: booking?.services ?? "", tech: "", eta: "", notes: "",
+      });
     }
-  }, [open]);
+  }, [open, booking]);
 
   const submit = useSubmit(async () => {
     if (!customer || !vehicle) throw new Error("Select the customer and their vehicle.");
     if (f.mileage && (!Number.isInteger(Number(f.mileage)) || Number(f.mileage) < 0)) throw new Error("Mileage must be a whole number.");
-    const data = throwIfError(
-      await supabase
+    // Same rule as the website: mileage may not go below the vehicle's last reading unless an admin confirms.
+    if (f.mileage && vehicle.mileage != null && Number(f.mileage) < Number(vehicle.mileage)) {
+      if (!isAdmin) throw new Error(`Mileage is lower than this vehicle's last reading (${vehicle.mileage} km). Check the odometer, or ask an administrator.`);
+      if (!window.confirm(`The mileage is lower than the last reading (${vehicle.mileage} km). Save it as a correction?`)) return;
+    }
+    const inserted = await supabase
         .from("job_cards")
         .insert({
+          booking_id: booking?.id ?? null,
           customer_id: customer.id,
           vehicle_id: vehicle.id,
           assigned_technician_id: f.tech || null,
@@ -137,8 +158,14 @@ function CreateJobCardModal({ open, technicians, onClose, onCreated }: { open: b
           created_by: session?.user.id ?? null,
         })
         .select("id, job_card_number")
-        .single(),
-    ) as { id: string; job_card_number: string };
+        .single();
+    if (inserted.error?.code === "23505" && booking) throw new Error("This booking already has an active job card. Open it from Workshop / Job Cards.");
+    const data = throwIfError(inserted) as { id: string; job_card_number: string };
+    if (booking) {
+      // The vehicle is here: move the booking on (the website notifies the customer of the status change).
+      const upd = await supabase.from("bookings").update({ status: "vehicle_received" }).eq("id", booking.id).in("status", ["pending", "confirmed"]);
+      if (upd.error) toast.error(`Job card opened, but the booking status could not be updated: ${upd.error.message}`);
+    }
     toast.success(`Job card ${data.job_card_number} opened`);
     onCreated(data.id);
   });
@@ -148,13 +175,22 @@ function CreateJobCardModal({ open, technicians, onClose, onCreated }: { open: b
       open={open}
       onClose={onClose}
       size="lg"
-      title="Check in vehicle"
-      subtitle="Opens a job card (job number is assigned by the database)."
+      title={booking ? `Vehicle arrived · booking ${booking.reference}` : "Check in vehicle"}
+      subtitle={booking ? "Opens a job card linked to this booking. The booking moves to Vehicle received." : "Opens a job card (job number is assigned by the database)."}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={submit.busy} onClick={() => void submit.run()}>Open job card</Button></>}
     >
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Customer" required><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); setVehicle(null); }} autoFocus /></Field>
-        <Field label="Vehicle" required hint="Add new vehicles in the Vehicles module"><VehicleSelect customerId={customer?.id ?? null} value={vehicle} onChange={setVehicle} /></Field>
+        {booking ? (
+          <>
+            <Field label="Customer"><Input value={[booking.customer.full_name, booking.customer.phone].filter(Boolean).join(" · ")} disabled /></Field>
+            <Field label="Vehicle"><Input value={[booking.vehicle.registration_number, booking.vehicle.brand, booking.vehicle.model].filter(Boolean).join(" · ")} disabled /></Field>
+          </>
+        ) : (
+          <>
+            <Field label="Customer" required><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); setVehicle(null); }} autoFocus /></Field>
+            <Field label="Vehicle" required hint="Add new vehicles in the Vehicles module"><VehicleSelect customerId={customer?.id ?? null} value={vehicle} onChange={setVehicle} /></Field>
+          </>
+        )}
         <Field label="Current mileage (km)"><Input type="number" min={0} value={f.mileage} onChange={(e) => setF({ ...f, mileage: e.target.value })} /></Field>
         <Field label="Fuel level">
           <Select value={f.fuel} onChange={(e) => setF({ ...f, fuel: e.target.value })}>

@@ -21,6 +21,8 @@ import { RegisterPage } from "@/modules/register/RegisterPage";
 import { SalesPage } from "@/modules/sales/SalesPage";
 import { QuotationsPage } from "@/modules/quotations/QuotationsPage";
 import { WorkshopPage } from "@/modules/workshop/WorkshopPage";
+import { BookingsPage } from "@/modules/bookings/BookingsPage";
+import { useBookingAlerts } from "@/app/useBookingAlerts";
 import { CustomersPage } from "@/modules/customers/CustomersPage";
 import { VehiclesPage } from "@/modules/vehicles/VehiclesPage";
 import { InventoryPage } from "@/modules/inventory/InventoryPage";
@@ -40,6 +42,7 @@ const PAGES: Record<string, ComponentType> = {
   "/register": RegisterPage,
   "/sales": SalesPage,
   "/quotations": QuotationsPage,
+  "/bookings": BookingsPage,
   "/workshop": WorkshopPage,
   "/customers": CustomersPage,
   "/vehicles": VehiclesPage,
@@ -68,6 +71,7 @@ function Shell() {
   const version = useVersion();
   const userId = session?.user.id;
   const [pwPromptDone, setPwPromptDone] = useState(false);
+  useBookingAlerts();
 
   // Column names are detected per signed-in user (anonymous probes can be blocked by RLS).
   useEffect(() => {
