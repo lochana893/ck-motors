@@ -8,7 +8,7 @@ export function SearchBox({ value, onChange, placeholder = "Search…", autoFocu
   inputRef?: React.Ref<HTMLInputElement>; onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
 }) {
   return (
-    <div className={"relative " + (className ?? "w-72")}>
+    <div className={"relative max-w-full " + (className ?? "w-full sm:w-72")}>
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
       <Input ref={inputRef} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} onKeyDown={onKeyDown} className="pl-9" />
     </div>
@@ -37,8 +37,8 @@ export function presetRange(preset: string): DateRange {
 
 export function DateRangePicker({ value, onChange }: { value: DateRange; onChange: (r: DateRange) => void }) {
   return (
-    <div className="flex items-center gap-2">
-      <Select className="w-36" value="" onChange={(e) => e.target.value && onChange(presetRange(e.target.value))} aria-label="Date preset">
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+      <Select className="w-full sm:w-36" value="" onChange={(e) => e.target.value && onChange(presetRange(e.target.value))} aria-label="Date preset">
         <option value="">Quick range…</option>
         <option value="today">Today</option>
         <option value="yesterday">Yesterday</option>
@@ -48,9 +48,9 @@ export function DateRangePicker({ value, onChange }: { value: DateRange; onChang
         <option value="lastmonth">Last month</option>
         <option value="year">This year</option>
       </Select>
-      <Input type="date" className="w-38" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })} aria-label="From date" />
+      <Input type="date" className="min-w-0 flex-1 sm:w-38 sm:flex-none" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })} aria-label="From date" />
       <span className="text-subtle">–</span>
-      <Input type="date" className="w-38" value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} aria-label="To date" />
+      <Input type="date" className="min-w-0 flex-1 sm:w-38 sm:flex-none" value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} aria-label="To date" />
     </div>
   );
 }

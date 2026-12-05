@@ -23,6 +23,7 @@ import { Modal } from "@/components/ui/Modal";
 import { CustomerPicker, VehicleSelect } from "@/components/ui/Pickers";
 import { cartProblems, cartTotals, lineTotal, partLine, type CartLine, type LineType } from "./cart";
 import { PaymentModal, type PaymentResult } from "./PaymentModal";
+import { isPhone } from "@/lib/device";
 import { useSaleDocs } from "../sales/useSaleDocs";
 
 interface WorkshopBill {
@@ -323,15 +324,15 @@ export function PosPage() {
 
   // ------------------------------------------------------------ render
   return (
-    <div className="flex h-full min-h-0 gap-4 p-4">
+    <div className="flex min-h-0 flex-col gap-3 p-3 md:h-full md:flex-row md:gap-4 md:p-4">
       {/* LEFT: search + cart */}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-center gap-2 rounded-xl border border-line bg-card p-3 shadow-xs">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card p-3 shadow-xs md:flex-nowrap">
+          <div className="relative w-full md:w-auto md:flex-1">
             <Barcode className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-subtle" />
             <input
               ref={searchRef}
-              autoFocus
+              autoFocus={!isPhone()}
               disabled={Boolean(workshop)}
               value={term}
               onChange={(e) => setTerm(e.target.value)}
@@ -339,7 +340,7 @@ export function PosPage() {
               placeholder={workshop ? "Workshop invoice — items come from the service record" : "Scan barcode or search part name / part number…"}
               className="h-12 w-full rounded-lg border border-line bg-card-2 pr-20 pl-11 text-base text-ink placeholder:text-subtle focus:border-brand focus:bg-card focus:ring-2 focus:ring-brand/15 focus:outline-none disabled:opacity-60"
             />
-            <kbd className="absolute top-1/2 right-3 -translate-y-1/2 rounded border border-line bg-card px-1.5 font-mono text-[10px] text-subtle">F2</kbd>
+            <kbd className="absolute top-1/2 right-3 hidden -translate-y-1/2 rounded md:block border border-line bg-card px-1.5 font-mono text-[10px] text-subtle">F2</kbd>
             {(results.length > 0 || (searching && term)) && (
               <div className="absolute z-20 mt-1 max-h-[420px] w-full overflow-y-auto rounded-lg border border-line bg-card shadow-2xl">
                 {searching && results.length === 0 && <div className="px-4 py-3 text-sm text-muted">Searching…</div>}
@@ -363,13 +364,13 @@ export function PosPage() {
               </div>
             )}
           </div>
-          <Button size="lg" icon={<Wrench className="size-4" />} onClick={() => setLineModal("service")} disabled={Boolean(workshop)} kbd="F4">Service</Button>
+          <Button size="lg" className="flex-1 md:flex-none" icon={<Wrench className="size-4" />} onClick={() => setLineModal("service")} disabled={Boolean(workshop)} kbd="F4">Service</Button>
           {can("custom_lines") && (
-            <Button size="lg" icon={<Plus className="size-4" />} onClick={() => setLineModal("custom")} disabled={Boolean(workshop)} kbd="F6">Custom</Button>
+            <Button size="lg" className="flex-1 md:flex-none" icon={<Plus className="size-4" />} onClick={() => setLineModal("custom")} disabled={Boolean(workshop)} kbd="F6">Custom</Button>
           )}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-card shadow-xs">
+        <div className="flex min-h-[220px] flex-1 flex-col overflow-hidden rounded-xl border border-line bg-card shadow-xs md:min-h-0">
           <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <ShoppingCart className="size-4 text-brand" />
@@ -399,11 +400,11 @@ export function PosPage() {
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted">
               <PackageSearch className="size-12 text-subtle" />
               <div className="text-sm font-medium text-ink">Scan a barcode or search for a spare part</div>
-              <div className="text-xs">F2 search · F4 service charge · F9 payment</div>
+              <div className="hidden text-xs md:block">F2 search · F4 service charge · F9 payment</div>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto">
-              <table className="w-full text-sm">
+            <div className="flex-1 overflow-auto">
+              <table className="w-full min-w-[780px] text-sm md:min-w-0">
                 <thead className="sticky top-0 bg-card-2 text-[11px] tracking-wide text-muted uppercase">
                   <tr>
                     <th className="px-4 py-2 text-left">Item</th>
@@ -439,7 +440,7 @@ export function PosPage() {
       </div>
 
       {/* RIGHT: customer + totals */}
-      <div className="flex w-[380px] shrink-0 flex-col gap-3 xl:w-[420px]">
+      <div className="flex w-full shrink-0 flex-col gap-3 md:w-[380px] xl:w-[420px]">
         <div className="rounded-xl border border-line bg-card p-4 shadow-xs">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-sm font-semibold">Customer & vehicle</span>

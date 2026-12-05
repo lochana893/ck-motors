@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import clsx from "clsx";
-import { Bell, Boxes, Car, Clock, FileText, Search, User, Wifi, WifiOff } from "lucide-react";
+import { Bell, Boxes, Car, Clock, FileText, Menu, Search, User, Wifi, WifiOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
 import { useNotifications } from "@/app/useNotifications";
@@ -102,7 +102,7 @@ function QuickSearch() {
   const icon = { invoice: FileText, customer: User, vehicle: Car, part: Boxes };
 
   return (
-    <div className="relative w-[420px]">
+    <div className="relative w-full min-w-0 md:w-[420px]">
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
       <input
         ref={inputRef}
@@ -142,7 +142,7 @@ function QuickSearch() {
   );
 }
 
-export function Topbar() {
+export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const now = useClock();
   const online = useOnline();
   const navigate = useNavigate();
@@ -153,20 +153,23 @@ export function Topbar() {
   const regName = registers.find((r) => r.id === reg?.register_id)?.name;
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-4 border-b border-line bg-card px-6">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-card px-3 md:h-16 md:gap-4 md:px-6">
+      <button onClick={onMenu} className="-ml-1 rounded-md p-2 text-ink hover:bg-card-2 md:hidden" aria-label="Open menu">
+        <Menu className="size-5" />
+      </button>
       <QuickSearch />
-      <div className="flex-1" />
+      <div className="hidden flex-1 md:block" />
       {posReady && (
-        <button onClick={() => navigate("/register")} className={clsx("flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold", reg ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn")}>
+        <button onClick={() => navigate("/register")} className={clsx("flex shrink-0 items-center gap-2 rounded-full px-2 py-1 text-xs font-semibold md:px-3", reg ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn")}>
           <span className={clsx("size-2 rounded-full", reg ? "bg-ok" : "bg-warn")} />
-          {reg ? `${regName ?? "Register"} open` : "Register closed"}
+          <span className="hidden sm:inline">{reg ? `${regName ?? "Register"} open` : "Register closed"}</span>
         </button>
       )}
-      <span className={clsx("flex items-center gap-1.5 text-xs", online ? "text-muted" : "font-semibold text-bad")} title={online ? "Online" : "Offline"}>
+      <span className={clsx("items-center gap-1.5 text-xs", online ? "hidden text-muted md:flex" : "flex font-semibold text-bad")} title={online ? "Online" : "Offline"}>
         {online ? <Wifi className="size-4" /> : <WifiOff className="size-4" />}
         {!online && "Offline"}
       </span>
-      <div className="flex items-center gap-2 text-right text-xs leading-tight text-muted">
+      <div className="hidden items-center gap-2 text-right text-xs leading-tight text-muted lg:flex">
         <Clock className="size-4" />
         <div>
           <div className="font-semibold text-ink">{now.toLocaleTimeString("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit", hour12: true })}</div>
@@ -181,7 +184,7 @@ export function Topbar() {
         {bellOpen && (
           <>
             <div className="fixed inset-0 z-30" onClick={() => setBellOpen(false)} />
-            <div className="absolute right-0 z-40 mt-2 w-96 overflow-hidden rounded-xl border border-line bg-card shadow-2xl">
+            <div className="fixed inset-x-2 top-14 z-40 mt-1 max-h-[75vh] overflow-y-auto rounded-xl border border-line bg-card shadow-2xl md:absolute md:inset-x-auto md:top-auto md:right-0 md:mt-2 md:w-96 md:overflow-hidden rounded-xl border border-line bg-card shadow-2xl">
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
                 <span className="text-sm font-semibold">Notifications</span>
                 {items.length > 0 && <button onClick={() => { dismissAll(); setBellOpen(false); }} className="text-xs font-medium text-muted hover:text-ink">Clear all</button>}

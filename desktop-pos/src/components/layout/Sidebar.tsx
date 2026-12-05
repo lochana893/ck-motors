@@ -7,15 +7,26 @@ import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { initials, titleCase } from "@/lib/format";
 
-export function Sidebar({ version }: { version: string }) {
+export function Sidebar({ version, mobileOpen = false, onClose }: { version: string; mobileOpen?: boolean; onClose?: () => void }) {
   const { can, isAdmin, isLimitedAdmin, profile, signOut, posReady } = useAuth();
   const { device, updateDevice } = useSettings();
-  const collapsed = Boolean(device?.sidebarCollapsed);
+  // The collapsed rail is a desktop option; the phone drawer always shows labels.
+  const collapsed = Boolean(device?.sidebarCollapsed) && !mobileOpen;
   const items = NAV.filter((n) => canSee(n, can, isAdmin));
   const sections = [...new Set(items.map((i) => i.section))];
 
   return (
-    <aside className={clsx("flex h-full shrink-0 flex-col bg-side text-white transition-[width] duration-200", collapsed ? "w-[68px]" : "w-60")}>
+    <>
+    {mobileOpen && <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={onClose} aria-hidden="true" />}
+    <aside
+      className={clsx(
+        "flex h-full shrink-0 flex-col bg-side text-white transition-[width,transform] duration-200",
+        "fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] pt-[env(safe-area-inset-top)] md:static md:z-auto md:max-w-none md:translate-x-0 md:pt-0",
+        mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+        collapsed ? "md:w-[68px]" : "md:w-60",
+      )}
+      onClick={(e) => { if ((e.target as HTMLElement).closest("a")) onClose?.(); }}
+    >
       <div className={clsx("flex h-16 items-center gap-3 border-b border-white/5", collapsed ? "justify-center px-2" : "px-4")}>
         <img src={markUrl} alt="CK Motors" className="size-10 rounded-lg" />
         {!collapsed && (
@@ -82,7 +93,7 @@ export function Sidebar({ version }: { version: string }) {
           {!collapsed && <span>v{version}</span>}
           <button
             onClick={() => void updateDevice({ sidebarCollapsed: !collapsed })}
-            className="rounded p-1 text-white/40 hover:bg-side-3 hover:text-white"
+            className="hidden rounded p-1 md:inline-flex text-white/40 hover:bg-side-3 hover:text-white"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
@@ -91,5 +102,6 @@ export function Sidebar({ version }: { version: string }) {
         </div>
       </div>
     </aside>
+    </>
   );
 }

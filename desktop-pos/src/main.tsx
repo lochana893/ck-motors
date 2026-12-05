@@ -9,6 +9,16 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 async function start() {
+  // On Android (Capacitor) there is no Electron preload, so install the phone bridge first.
+  if (!window.ck) {
+    const { Capacitor } = await import("@capacitor/core");
+    if (Capacitor.isNativePlatform()) {
+      const { createMobileBridge, installBackButton } = await import("./mobile/bridge");
+      (window as { ck?: unknown }).ck = Object.freeze(createMobileBridge());
+      document.documentElement.dataset.platform = "android";
+      installBackButton();
+    }
+  }
   const device = await window.ck.settings.get().catch(() => null);
   initSupabase(device?.supabaseUrl ?? "", device?.supabaseAnonKey ?? "");
   // Imported after the client exists, so every module sees the initialised connection.

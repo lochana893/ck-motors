@@ -121,3 +121,28 @@ select,
   outline: 2px solid var(--color-brand);
   outline-offset: 1px;
 }
+
+/* ---------------------------------------------------------------------------------------
+   Phones (Android app): the screens were laid out for a desktop. Below 768 px, tighten page
+   padding and collapse multi-column grids so nothing is squeezed or cut off.
+   --------------------------------------------------------------------------------------- */
+@media (max-width: 767px) {
+  main .p-6 { padding: 0.75rem; }
+  main .px-6 { padding-left: 0.75rem; padding-right: 0.75rem; }
+  main .gap-6 { gap: 0.75rem; }
+  main .gap-5 { gap: 0.75rem; }
+  :is(main, [role="dialog"]) :is(.grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [role="dialog"] .grid-cols-2:not(.keep-cols) { grid-template-columns: minmax(0, 1fr); }
+  :is(main, [role="dialog"]) :is(.col-span-2, .col-span-3, .col-span-4, .col-span-5) { grid-column: 1 / -1; }
+  main h1 { font-size: 1.05rem; }
+  main table td, main table th { padding-left: 0.6rem; padding-right: 0.6rem; }
+  /* Fixed-width desktop side panels become full width and stack. */
+  main [class*="w-[3"], main [class*="w-[4"], main .w-80, main .w-96 { width: 100%; }
+  input, select, textarea { font-size: 16px; } /* stops Android zooming into fields */
+}
+@media (max-width: 767px) {
+  :is(main, [role="dialog"]) [class*="grid-cols-["] { grid-template-columns: minmax(0, 1fr); }
+  kbd { display: none; }
+}

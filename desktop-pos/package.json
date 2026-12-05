@@ -2,7 +2,7 @@
   "name": "ck-motors-pos",
   "productName": "CK Motors POS",
   "version": "1.0.5",
-  "description": "CK Motors Vehicle Service Center — desktop point of sale and workshop management",
+  "description": "CK Motors Vehicle Service Center \u2014 desktop point of sale and workshop management",
   "author": "CK Motors",
   "private": true,
   "main": "dist-electron/electron/main.js",
@@ -14,9 +14,17 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "start": "electron .",
     "dist:win": "npm run build && electron-builder --win dir --x64 && node scripts/make-installer.cjs",
-    "dist:dir": "npm run build && electron-builder --dir"
+    "dist:dir": "npm run build && electron-builder --dir",
+    "android:sync": "npm run typecheck && npm run build:renderer && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleRelease"
   },
   "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/share": "8.0.3",
     "@hookform/resolvers": "5.2.2",
     "@supabase/supabase-js": "2.115.0",
     "clsx": "2.1.1",
@@ -28,6 +36,7 @@
     "zod": "4.5.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.6.2",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.1",
     "@types/react": "19.2.7",
@@ -46,7 +55,7 @@
   "build": {
     "appId": "lk.ckmotors.pos",
     "productName": "CK Motors POS",
-    "copyright": "Copyright © 2026 CK Motors",
+    "copyright": "Copyright \u00a9 2026 CK Motors",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -56,7 +65,8 @@
       "dist-electron/**/*",
       "build/icon.png",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!node_modules/@capacitor/**"
     ],
     "asar": true,
     "afterPack": "scripts/after-pack.cjs",

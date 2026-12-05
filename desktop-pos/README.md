@@ -47,6 +47,39 @@ service-role key. It sends the signed-in admin's access token to the website's e
 Uninstalling removes the program but keeps this computer's settings
 (`%APPDATA%\CK Motors POS`). No business data is stored on the computer; everything lives in Supabase.
 
+## Android phone app
+
+The same app also builds as an Android app (Capacitor 8), in `android/`. Every screen works on a
+phone: the menu opens from the ☰ button, dialogs fill the screen and wide tables scroll sideways.
+
+| | Windows | Android |
+|---|---|---|
+| Sign-in session | Windows DPAPI (`safeStorage`) | Android Keystore AES-GCM key (`CkNativePlugin.java`) |
+| Printing / PDF | Chosen printers, silent receipts | Android print screen: pick a printer service or **Save as PDF**, then share |
+| CSV export | Save dialog | Android share sheet (Drive, WhatsApp, email…) |
+| Admin users | Website API via Electron `net` | Website API via native HTTP; redirects checked the same way |
+
+Install: copy `CK-Motors-POS-<version>.apk` to the phone, open it and allow "Install unknown apps"
+for the app you opened it from. On first start enter the Supabase URL and anon key, as on Windows.
+App backups are switched off so the session never leaves the phone.
+
+Build (needs JDK 21 and the Android SDK with platform 36):
+
+```bash
+npm run android:sync
+```
+
+```bash
+cd android && ./gradlew assembleRelease
+```
+
+The release APK is signed only when `CK_KEYSTORE`, `CK_KEYSTORE_PASSWORD`, `CK_KEY_ALIAS` and
+`CK_KEY_PASSWORD` are set. **Keep the keystore safe and out of git**: an update installs over the
+old app only when it is signed with the same key.
+
+Not yet tested on a real phone or emulator (none was available); layouts were checked in Chromium
+at phone size with test data.
+
 ## Developing
 
 Requires Node 20+ (tested on Node 22).

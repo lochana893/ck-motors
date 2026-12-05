@@ -31,7 +31,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[1px]" onMouseDown={(e) => {
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 pt-[env(safe-area-inset-top)] backdrop-blur-[1px] sm:items-center sm:p-6" onMouseDown={(e) => {
       if (e.target === e.currentTarget && dismissable) onClose();
     }}>
       <div
@@ -39,15 +39,16 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
         role="dialog"
         aria-modal="true"
         className={clsx(
-          "flex max-h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-card shadow-2xl",
+          "flex max-h-full w-full flex-col overflow-hidden rounded-t-2xl border border-line bg-card shadow-2xl sm:rounded-xl",
           size === "sm" && "max-w-md",
           size === "md" && "max-w-xl",
           size === "lg" && "max-w-3xl",
           size === "xl" && "max-w-5xl",
           size === "full" && "h-full max-w-[1400px]",
+          size !== "sm" && "max-sm:h-full max-sm:rounded-none",
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3 sm:px-6 sm:py-4">
           <div>
             <h2 className="text-base font-semibold text-ink">{title}</h2>
             {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
@@ -58,8 +59,8 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
             </button>
           )}
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 border-t border-line bg-card-2 px-6 py-3">{footer}</div>}
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">{children}</div>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-card-2 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">{footer}</div>}
       </div>
     </div>,
     document.body,

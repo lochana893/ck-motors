@@ -71,6 +71,13 @@ function Shell() {
   const version = useVersion();
   const userId = session?.user.id;
   const [pwPromptDone, setPwPromptDone] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    document.body.dataset.drawerOpen = drawer ? "1" : "0";
+    const close = () => setDrawer(false);
+    window.addEventListener("ck:close-drawer", close);
+    return () => window.removeEventListener("ck:close-drawer", close);
+  }, [drawer]);
   useBookingAlerts();
 
   // Column names are detected per signed-in user (anonymous probes can be blocked by RLS).
@@ -88,9 +95,9 @@ function Shell() {
   return (
     <RegisterProvider>
         <div className="flex h-full overflow-hidden bg-canvas text-ink">
-          <Sidebar version={version} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Topbar />
+          <Sidebar version={version} mobileOpen={drawer} onClose={() => setDrawer(false)} />
+          <div className="flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)] md:pt-0">
+            <Topbar onMenu={() => setDrawer(true)} />
             <main className="min-h-0 flex-1 overflow-y-auto">
               <ErrorBoundary>
                 <Routes>
