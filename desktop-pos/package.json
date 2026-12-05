@@ -1,0 +1,89 @@
+{
+  "name": "ck-motors-pos",
+  "productName": "CK Motors POS",
+  "version": "1.0.7",
+  "description": "CK Motors Vehicle Service Center \u2014 desktop point of sale and workshop management",
+  "author": "CK Motors",
+  "private": true,
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:renderer": "vite build",
+    "build": "npm run typecheck && npm run build:electron && npm run build:renderer",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "start": "electron .",
+    "dist:win": "npm run build && electron-builder --win dir --x64 && node scripts/make-installer.cjs",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "android:sync": "npm run typecheck && npm run build:renderer && cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/share": "8.0.3",
+    "@hookform/resolvers": "5.2.2",
+    "@supabase/supabase-js": "2.115.0",
+    "clsx": "2.1.1",
+    "lucide-react": "1.41.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-hook-form": "7.87.0",
+    "react-router-dom": "7.9.6",
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2",
+    "@tailwindcss/vite": "4.1.17",
+    "@types/node": "22.19.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.1.1",
+    "concurrently": "9.2.1",
+    "cross-env": "10.1.0",
+    "electron": "39.2.4",
+    "electron-builder": "26.0.12",
+    "resedit": "2.0.3",
+    "tailwindcss": "4.1.17",
+    "typescript": "5.9.3",
+    "vite": "7.2.4",
+    "wait-on": "9.0.3"
+  },
+  "build": {
+    "appId": "lk.ckmotors.pos",
+    "productName": "CK Motors POS",
+    "copyright": "Copyright \u00a9 2026 CK Motors",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map",
+      "!node_modules/@capacitor/**"
+    ],
+    "asar": true,
+    "afterPack": "scripts/after-pack.cjs",
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "executableName": "CK Motors POS",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "publish": null
+  }
+}

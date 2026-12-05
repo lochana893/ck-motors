@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-brand: #d0202a;
+  --color-brand-600: #b81a23;
+  --color-brand-700: #8f0f14;
+  --color-brand-50: #fdecec;
+  --color-navy: #1b2f6b;
+  --color-side: #14161b;
+  --color-side-2: #1d2027;
+  --color-side-3: #2a2e37;
+  --font-sans: "Inter", "Segoe UI", "Nirmala UI", "Iskoola Pota", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+}
+
+@theme inline {
+  --color-canvas: var(--ck-canvas);
+  --color-card: var(--ck-card);
+  --color-card-2: var(--ck-card-2);
+  --color-line: var(--ck-line);
+  --color-ink: var(--ck-ink);
+  --color-muted: var(--ck-muted);
+  --color-subtle: var(--ck-subtle);
+  --color-ok: var(--ck-ok);
+  --color-ok-bg: var(--ck-ok-bg);
+  --color-warn: var(--ck-warn);
+  --color-warn-bg: var(--ck-warn-bg);
+  --color-bad: var(--ck-bad);
+  --color-bad-bg: var(--ck-bad-bg);
+  --color-info: var(--ck-info);
+  --color-info-bg: var(--ck-info-bg);
+}
+
+:root,
+[data-theme="light"] {
+  --ck-canvas: #f3f4f6;
+  --ck-card: #ffffff;
+  --ck-card-2: #f8f9fa;
+  --ck-line: #e2e4e9;
+  --ck-ink: #16181d;
+  --ck-muted: #5f6672;
+  --ck-subtle: #8a909b;
+  --ck-ok: #127a43;
+  --ck-ok-bg: #e5f5ec;
+  --ck-warn: #9a5b00;
+  --ck-warn-bg: #fff3dc;
+  --ck-bad: #b42318;
+  --ck-bad-bg: #fde8e6;
+  --ck-info: #1b2f6b;
+  --ck-info-bg: #e8edf8;
+  --ck-chart-1: #2f5bd3;
+  --ck-chart-2: #d0202a;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --ck-canvas: #0f1115;
+  --ck-card: #181b21;
+  --ck-card-2: #1f232a;
+  --ck-line: #2c313a;
+  --ck-ink: #eceef2;
+  --ck-muted: #a3a9b4;
+  --ck-subtle: #7b828e;
+  --ck-ok: #4cc38a;
+  --ck-ok-bg: #12301f;
+  --ck-warn: #f2b14c;
+  --ck-warn-bg: #3a2a0e;
+  --ck-bad: #ff7b72;
+  --ck-bad-bg: #3d1513;
+  --ck-info: #9db4ff;
+  --ck-info-bg: #1a2340;
+  --ck-chart-1: #5b82f0;
+  --ck-chart-2: #ea4a45;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ck-canvas);
+  color: var(--ck-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+[data-selectable] {
+  user-select: text;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ck-subtle) 45%, transparent);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------------------------------------------------
+   Phones (Android app): the screens were laid out for a desktop. Below 768 px, tighten page
+   padding and collapse multi-column grids so nothing is squeezed or cut off.
+   --------------------------------------------------------------------------------------- */
+@media (max-width: 767px) {
+  main .p-6 { padding: 0.75rem; }
+  main .px-6 { padding-left: 0.75rem; padding-right: 0.75rem; }
+  main .gap-6 { gap: 0.75rem; }
+  main .gap-5 { gap: 0.75rem; }
+  :is(main, [role="dialog"]) :is(.grid-cols-3, .grid-cols-4, .grid-cols-5, .grid-cols-6) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [role="dialog"] .grid-cols-2:not(.keep-cols) { grid-template-columns: minmax(0, 1fr); }
+  :is(main, [role="dialog"]) :is(.col-span-2, .col-span-3, .col-span-4, .col-span-5) { grid-column: 1 / -1; }
+  main h1 { font-size: 1.05rem; }
+  main table td, main table th { padding-left: 0.6rem; padding-right: 0.6rem; }
+  /* Fixed-width desktop side panels become full width and stack. */
+  main [class*="w-[3"], main [class*="w-[4"], main .w-80, main .w-96 { width: 100%; }
+  input, select, textarea { font-size: 16px; } /* stops Android zooming into fields */
+}
+@media (max-width: 767px) {
+  :is(main, [role="dialog"]) [class*="grid-cols-["] { grid-template-columns: minmax(0, 1fr); }
+  kbd { display: none; }
+}

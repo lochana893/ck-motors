@@ -1,0 +1,68 @@
+# Builds the CK Motors POS Windows installer on a real Windows machine, test-installs it,
+# starts the app, uninstalls it, and uploads CK-Motors-POS-Setup.exe as a downloadable artifact.
+# Only runs for the desktop app; the website is not built or deployed here.
+name: Desktop POS - Windows installer
+
+on:
+  push:
+    branches: [desktop-pos]
+    paths: ["desktop-pos/**", ".github/workflows/desktop-pos-windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop-pos
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop-pos/package-lock.json
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer
+        run: npm run dist:win
+
+      - name: Test install, start and uninstall
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path "release\CK-Motors-POS-Setup.exe"
+          Start-Process -FilePath $setup -ArgumentList "/S" -Wait
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\CK Motors POS"
+          $exe = Join-Path $dir "CK Motors POS.exe"
+          if (-not (Test-Path $exe)) { throw "App exe not installed at $exe" }
+          if (-not (Test-Path (Join-Path $dir "Uninstall CK Motors POS.exe"))) { throw "Uninstaller missing" }
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 15
+          $alive = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if (-not $alive) { throw "App exited within 15 seconds of starting (exit code $($p.ExitCode))" }
+          Write-Host "App started and is running (pid $($p.Id))."
+          Stop-Process -Name "CK Motors POS" -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          Start-Process -FilePath (Join-Path $dir "Uninstall CK Motors POS.exe") -ArgumentList "/S" -Wait
+          Start-Sleep -Seconds 10
+          if (Test-Path $exe) { throw "Uninstall did not remove the app" }
+          Write-Host "Install / start / uninstall test passed."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CK-Motors-POS-Setup
+          path: desktop-pos/release/CK-Motors-POS-Setup.exe
+          if-no-files-found: error
+          retention-days: 30

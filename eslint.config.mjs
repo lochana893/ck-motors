@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Desktop POS (Electron app) has its own TypeScript config.
+    "desktop-pos/**",
   ]),
 ]);
 
