@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CreditCard, Landmark, AlertTriangle } from "lucide-react";
+import { Banknote, CreditCard, Landmark, AlertTriangle, FileClock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -81,7 +81,17 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
       subtitle="Split across cash, card and bank transfer if needed."
       footer={
         <>
-          <Button onClick={onClose} disabled={busy}>Back to cart</Button>
+          <Button onClick={onClose} disabled={busy} className="mr-auto">Back to cart</Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            icon={<FileClock className="size-4" />}
+            disabled={busy || total <= 0 || !allowCredit}
+            title={allowCredit ? "Give the customer an invoice marked UNPAID. No money is recorded." : creditHint}
+            onClick={() => onConfirm({ payments: [], tendered: 0, change: 0, balance: total })}
+          >
+            Unpaid invoice (pay later)
+          </Button>
           <Button variant="success" size="lg" loading={busy} disabled={!canConfirm} onClick={submit} kbd="Enter">
             {calc.balance > 0 ? "Complete credit sale" : "Complete sale"}
           </Button>
@@ -153,6 +163,10 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
           {creditBlocked && <p className="mt-2 rounded bg-warn/20 p-2 text-xs text-amber-100">{creditHint}</p>}
         </div>
       </div>
+      <p className="mt-4 rounded-md bg-card-2 px-3 py-2 text-xs text-muted">
+        Only enter the money you actually received now. If the customer will pay later, press <b>Unpaid invoice (pay later)</b>: the invoice is printed as UNPAID and nothing is added to cash or income until you record the payment.
+        {!allowCredit && <> {creditHint}</>}
+      </p>
       {error && <p className="mt-4 rounded-md bg-bad-bg px-3 py-2 text-sm text-bad" role="alert">{error}</p>}
     </Modal>
   );

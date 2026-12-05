@@ -324,6 +324,12 @@ export interface InvoiceSettings {
   footer: string;
   terms: string;
   show_signature: boolean;
+  /** Business seal / rubber stamp as a data: URL (PNG or WebP), stored in pos_settings. */
+  seal_image?: string;
+  /** Stamp the seal on A4 invoices and invoice PDFs. */
+  seal_on_invoice?: boolean;
+  /** Stamp the seal on thermal receipts too. */
+  seal_on_receipt?: boolean;
 }
 
 export interface ReceiptSettings {

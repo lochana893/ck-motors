@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
-  AlertTriangle, Banknote, Barcode, CheckCircle2, FileDown, FileText, Minus, PackageSearch, Plus, Printer, ReceiptText,
+  AlertTriangle, Banknote, Barcode, CheckCircle2, FileClock, FileDown, FileText, Minus, PackageSearch, Plus, Printer, ReceiptText,
   ShoppingCart, Trash2, Wrench, X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -508,7 +508,7 @@ export function PosPage() {
           <Button variant="primary" size="xl" className="mt-3 w-full" icon={<Banknote className="size-5" />} disabled={!canPay} onClick={openPay} kbd="F9">
             Take payment
           </Button>
-          {!hasCustomer && !workshop && <p className="mt-2 text-center text-xs text-subtle">Walk-in sale must be paid in full.</p>}
+          {!hasCustomer && !workshop && <p className="mt-2 text-center text-xs text-subtle">To give an unpaid invoice, enter the customer's name and phone (or choose a registered customer).</p>}
         </div>
       </div>
 
@@ -537,13 +537,13 @@ export function PosPage() {
       <Modal
         open={Boolean(done)}
         onClose={() => { setDone(null); resetSale(); }}
-        title="Sale completed"
+        title={done && num(done.bundle.sale.balance) > 0 ? (num(done.bundle.sale.paid_total) > 0 ? "Invoice saved: part paid" : "Invoice saved: UNPAID") : "Sale completed"}
         size="md"
         footer={<Button variant="primary" size="lg" autoFocus onClick={() => { setDone(null); resetSale(); }} kbd="Enter">New sale</Button>}
       >
         {done && (
           <div className="flex flex-col items-center gap-4 text-center">
-            <CheckCircle2 className="size-14 text-ok" />
+            {num(done.bundle.sale.balance) > 0 ? <FileClock className="size-14 text-warn" /> : <CheckCircle2 className="size-14 text-ok" />}
             <div>
               <div className="text-sm text-muted">Invoice</div>
               <div className="text-2xl font-bold tracking-tight" data-selectable>{done.bundle.sale.invoice_number}</div>
@@ -553,6 +553,11 @@ export function PosPage() {
               <Stat label="Paid" value={money(done.bundle.sale.paid_total)} />
               {done.change > 0 ? <Stat label="Change" value={money(done.change)} strong /> : <Stat label="Balance" value={money(done.bundle.sale.balance)} strong={num(done.bundle.sale.balance) > 0} />}
             </div>
+            {num(done.bundle.sale.balance) > 0 && (
+              <p className="rounded-md bg-warn-bg px-3 py-2 text-left text-sm text-warn">
+                Give this invoice to the customer. It is printed as <b>{num(done.bundle.sale.paid_total) > 0 ? "PARTIALLY PAID" : "UNPAID"}</b> with the amount due. When they pay, open it from <b>Sales</b> (or <b>Payments → Outstanding invoices</b>), press <b>Record payment</b>, then print the PAID invoice.
+              </p>
+            )}
             <div className="flex flex-wrap justify-center gap-2">
               <Button icon={<ReceiptText className="size-4" />} onClick={() => void docs.printReceipt(done.bundle, { tendered: done.tendered, change: done.change })}>Print receipt</Button>
               <Button icon={<Printer className="size-4" />} onClick={() => void docs.printInvoice(done.bundle)}>A4 invoice</Button>

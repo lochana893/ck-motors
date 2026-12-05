@@ -28,8 +28,10 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
   const [tick, setTick] = useState(0);
   const [payOpen, setPayOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [justPaid, setJustPaid] = useState(false);
   const bundle = useAsync(async () => (saleId ? loadSaleBundle(saleId) : null), [saleId, tick]);
   const b = bundle.data;
+  useEffect(() => setJustPaid(false), [saleId]);
 
   const changed = () => {
     setTick((t) => t + 1);
@@ -78,6 +80,21 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
               />
               <SaleStatusBadge status={b.sale.status} />
             </div>
+            {justPaid && b.sale.status !== "voided" && (
+              <div className={"flex flex-col gap-2 rounded-md px-3 py-3 text-sm " + (b.sale.status === "paid" ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn")}>
+                <p>
+                  <b>Payment recorded.</b>{" "}
+                  {b.sale.status === "paid"
+                    ? "This invoice is now PAID. Give the customer the paid invoice:"
+                    : `Still ${money(b.sale.balance)} to pay. Give the customer the updated invoice:`}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" icon={<Printer className="size-3.5" />} onClick={() => void docs.printInvoice(b)}>Print {b.sale.status === "paid" ? "paid" : "updated"} invoice</Button>
+                  <Button size="sm" icon={<FileDown className="size-3.5" />} onClick={() => void docs.saveInvoicePdf(b)}>PDF (WhatsApp / email)</Button>
+                  <Button size="sm" icon={<ReceiptText className="size-3.5" />} onClick={() => void docs.printReceipt(b)}>Receipt</Button>
+                </div>
+              </div>
+            )}
             {b.sale.status === "voided" && (
               <div className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">Voided {fmtDateTime(b.sale.voided_at)} — {b.sale.void_reason}</div>
             )}
@@ -126,7 +143,7 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
       </Modal>
       {b && (
         <>
-          <RecordPaymentModal open={payOpen} sale={b.sale} onClose={() => setPayOpen(false)} onDone={() => { setPayOpen(false); changed(); }} />
+          <RecordPaymentModal open={payOpen} sale={b.sale} onClose={() => setPayOpen(false)} onDone={() => { setPayOpen(false); setJustPaid(true); changed(); }} />
           <VoidSaleModal open={voidOpen} sale={b.sale} onClose={() => setVoidOpen(false)} onDone={() => { setVoidOpen(false); changed(); }} />
         </>
       )}

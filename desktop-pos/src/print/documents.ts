@@ -36,6 +36,19 @@ function logo(b: Branding, height: number) {
   return b.logoDataUrl ? `<img src="${esc(b.logoDataUrl)}" style="height:${height}px" alt="">` : `<b style="font-size:20px">${esc(b.business.name)}</b>`;
 }
 
+const SEAL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+
+/** The business seal image, only if it is a well-formed image data: URL. */
+export function sealUrl(b: Branding): string {
+  const v = b.invoice.seal_image;
+  return typeof v === "string" && v.length < 400_000 && SEAL_RE.test(v) ? v : "";
+}
+
+function sealImg(b: Branding, widthMm: number, style = ""): string {
+  const url = sealUrl(b);
+  return url ? `<img class="seal" src="${esc(url)}" alt="" style="width:${widthMm}mm;${style}">` : "";
+}
+
 function statusLabel(s: Sale): string {
   return s.status === "voided" ? "VOIDED" : s.status === "paid" ? "PAID" : s.status === "partial" ? "PARTIALLY PAID" : "UNPAID";
 }
@@ -106,6 +119,7 @@ export function receiptHtml(d: ReceiptData, b: Branding): string {
     ${Number(s.balance) > 0 && s.status !== "voided" ? `<tr><td class="b">Balance due</td><td class="r b">${esc(money(s.balance))}</td></tr>` : ""}
   </table>
   <div class="c"><span class="badge">${esc(statusLabel(s))}</span>${d.reprint ? `<div class="muted">*** REPRINT ***</div>` : ""}</div>
+  ${b.invoice.seal_on_receipt && sealUrl(b) ? `<div class="c" style="margin-top:6px">${sealImg(b, 26)}</div>` : ""}
   <hr>
   <div class="c muted">${esc(b.receipt.footer)}</div>
   <div class="c muted" style="margin-top:2px">${esc(b.business.tagline)}</div>`;
@@ -134,7 +148,13 @@ const A4_CSS = `
   .foot{margin-top:24px;font-size:11px;color:#444}
   .sig{display:flex;justify-content:space-between;margin-top:46px}
   .sig div{width:42%;border-top:1px solid #333;padding-top:4px;text-align:center;font-size:11px;color:#444}
-  .navy{color:#1b2f6b}`;
+  .navy{color:#1b2f6b}
+  .sig.hasseal{margin-top:118px}.sig .sealed{position:relative}
+  .sig .sealed .seal{position:absolute;left:50%;bottom:4px;transform:translateX(-50%) rotate(-8deg);opacity:.92}
+  .sealonly{display:flex;justify-content:flex-end;margin-top:18px}.sealonly .seal{transform:rotate(-8deg);opacity:.92}
+  .due{margin:12px 0 0 auto;width:300px;border:2px solid #d0202a;border-radius:6px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;color:#d0202a;font-weight:800}
+  .due span:last-child{font-size:17px}
+  .paidnote{text-align:right;color:#127a43;font-size:11px;margin-top:4px}`;
 
 function a4Header(b: Branding) {
   return `<div class="head"><div>${logo(b, 64)}</div>
@@ -143,13 +163,19 @@ function a4Header(b: Branding) {
   ${b.business.registration_no ? `<br>Reg. No: ${esc(b.business.registration_no)}` : ""}</div></div>`;
 }
 
-function a4Footer(b: Branding, signatures: boolean) {
-  return `${signatures ? `<div class="sig"><div>Customer signature</div><div>Authorised signature — ${esc(b.business.name)}</div></div>` : ""}
+function a4Footer(b: Branding, signatures: boolean, seal = false) {
+  const stamp = seal && sealUrl(b);
+  return `${signatures
+    ? `<div class="sig${stamp ? " hasseal" : ""}"><div>Customer signature</div><div class="${stamp ? "sealed" : ""}">${stamp ? sealImg(b, 34) : ""}Authorised signature — ${esc(b.business.name)}</div></div>`
+    : stamp ? `<div class="sealonly">${sealImg(b, 34)}</div>` : ""}
   <div class="foot">${b.invoice.terms ? `<p>${esc(b.invoice.terms)}</p>` : ""}<p class="navy"><b>${esc(b.invoice.footer)}</b> · ${esc(b.business.tagline)}</p></div>`;
 }
 
 export function invoiceHtml(d: ReceiptData, b: Branding): string {
   const s = d.sale;
+  // Date of the payment that settled the invoice (shown when it was paid after the invoice date).
+  const lastPay = d.payments.filter((p) => p.payment_kind !== "refund").map((p) => p.created_at).sort().pop();
+  const paidOn = s.status === "paid" && lastPay && fmtDate(lastPay) !== fmtDate(s.created_at) ? lastPay : null;
   const rows = d.items
     .map(
       (i, n) => `<tr><td>${n + 1}</td><td>${esc(i.description)}${i.part_number ? `<br><span class="muted">${esc(i.part_number)}</span>` : ""}</td>
@@ -170,7 +196,7 @@ export function invoiceHtml(d: ReceiptData, b: Branding): string {
   const body = `${a4Header(b)}
   <div class="title"><div><h1>${s.service_record_id ? "WORKSHOP INVOICE" : "INVOICE"}</h1>
   <div class="muted">No. <b style="color:#111">${esc(s.invoice_number)}</b> · ${esc(fmtDateTime(s.created_at))} · Cashier: ${esc(d.cashierName)}</div></div>
-  <div class="stamp ${s.status === "paid" ? "ok" : ""}">${esc(statusLabel(s))}</div></div>
+  <div><div class="stamp ${s.status === "paid" ? "ok" : ""}">${esc(statusLabel(s))}</div>${paidOn ? `<div class="paidnote">Paid in full ${esc(fmtDate(paidOn))}</div>` : ""}</div></div>
   <div class="grid"><div class="box"><h4>Bill to</h4>${customer}</div><div class="box"><h4>Vehicle</h4>${vehicle}</div></div>
   <table class="items"><thead><tr><th style="width:28px">#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
   <table class="sum">
@@ -180,13 +206,14 @@ export function invoiceHtml(d: ReceiptData, b: Branding): string {
     <tr><td>Paid</td><td class="r">${esc(money(s.paid_total))}</td></tr>
     ${s.status !== "voided" ? `<tr><td><b>Balance due</b></td><td class="r"><b>${esc(money(s.balance))}</b></td></tr>` : ""}
   </table>
+  ${s.status !== "voided" && Number(s.balance) > 0 ? `<div class="due"><span>AMOUNT DUE</span><span>${esc(money(s.balance))}</span></div>` : ""}
   ${d.payments.length ? `<h4 style="margin:16px 0 4px">Payments</h4><table class="items"><tbody>${d.payments
     .map((p) => `<tr><td>${esc(fmtDateTime(p.created_at))}</td><td>${esc(PAY_METHOD_LABEL[p.method])}${p.payment_kind === "refund" ? " (refund)" : ""}</td><td>${esc(p.reference ?? "")}</td><td class="r">${esc(money(p.amount))}</td></tr>`)
     .join("")}</tbody></table>` : ""}
   ${s.status === "voided" ? `<p style="color:#b42318"><b>Voided</b> ${esc(fmtDateTime(s.voided_at))}: ${esc(s.void_reason ?? "")}</p>` : ""}
   ${s.notes ? `<p><b>Notes:</b> ${esc(s.notes)}</p>` : ""}
   ${d.reprint ? `<p class="muted">Copy printed ${esc(fmtDateTime(new Date()))}</p>` : ""}
-  ${a4Footer(b, b.invoice.show_signature)}`;
+  ${a4Footer(b, b.invoice.show_signature, Boolean(b.invoice.seal_on_invoice) && s.status !== "voided")}`;
   return shell(`Invoice ${s.invoice_number}`, A4_CSS, body);
 }
 

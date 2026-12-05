@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { FolderOpen, KeyRound, Monitor, Printer, RefreshCw, Settings, Store } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { FolderOpen, KeyRound, Monitor, Printer, RefreshCw, Settings, Stamp, Store } from "lucide-react";
 import { ChangePasswordModal } from "@/modules/auth/ChangePasswordModal";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
@@ -7,6 +7,8 @@ import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/context/ToastContext";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
 import { throwIfError } from "@/lib/errors";
+import { prepareSealImage } from "@/lib/seal";
+import type { InvoiceSettings } from "@/lib/types";
 import { SUPABASE_URL, connectionSource, supabase } from "@/lib/supabase";
 import { receiptHtml } from "@/print/documents";
 import { usePrint } from "@/print/usePrint";
@@ -64,7 +66,7 @@ function BusinessSettings() {
   });
 
   return (
-    <div className="grid max-w-5xl grid-cols-2 gap-5">
+    <div className="grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-2">
       <Card title="Business details" subtitle="Printed on invoices, receipts and reports">
         <div className="flex flex-col gap-3">
           <Field label="Business name" required><Input value={b.name} onChange={(e) => setB({ ...b, name: e.target.value })} maxLength={80} /></Field>
@@ -85,6 +87,7 @@ function BusinessSettings() {
             <Checkbox label="Show signature lines" checked={inv.show_signature} onChange={(v) => setInv({ ...inv, show_signature: v })} />
           </div>
         </Card>
+        <SealCard inv={inv} setInv={setInv} />
         <Card title="Thermal receipt">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Footer message" className="col-span-2"><Input value={rc.footer} onChange={(e) => setRc({ ...rc, footer: e.target.value })} maxLength={120} /></Field>
@@ -126,7 +129,7 @@ function DeviceSettingsTab() {
   };
 
   return (
-    <div className="grid max-w-5xl grid-cols-2 gap-5">
+    <div className="grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-2">
       <Card title="Printers" subtitle="Saved on this computer" actions={<Button size="sm" variant="ghost" icon={<RefreshCw className="size-3.5" />} onClick={printers.reload}>Refresh</Button>}>
         <div className="flex flex-col gap-3">
           {printers.error && <Notice tone="warn">{printers.error}</Notice>}
@@ -259,6 +262,54 @@ function AboutTab() {
         )}
       </div>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+    </Card>
+  );
+}
+
+function SealCard({ inv, setInv }: { inv: InvoiceSettings; setInv: (v: InvoiceSettings) => void }) {
+  const [removeWhite, setRemoveWhite] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const seal = inv.seal_image ?? "";
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const url = await prepareSealImage(file, removeWhite);
+      setInv({ ...inv, seal_image: url, seal_on_invoice: true });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  return (
+    <Card title="Business seal" subtitle="Your rubber stamp, printed on invoices">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+          <div className="flex size-28 shrink-0 items-center justify-center rounded-lg border border-dashed border-line bg-white">
+            {seal ? <img src={seal} alt="Business seal" className="max-h-24 max-w-24 -rotate-6" /> : <span className="px-2 text-center text-xs text-subtle">No seal yet</span>}
+          </div>
+          <div className="flex flex-col gap-2 text-sm text-muted">
+            <p>Stamp the seal on white paper, take a clear photo (or scan it), crop it close to the seal, then choose the picture here.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" icon={<Stamp className="size-3.5" />} loading={busy} onClick={() => fileRef.current?.click()}>{seal ? "Change seal" : "Choose seal picture"}</Button>
+              {seal && <Button size="sm" variant="ghost" onClick={() => setInv({ ...inv, seal_image: "", seal_on_invoice: false, seal_on_receipt: false })}>Remove</Button>}
+            </div>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+          </div>
+        </div>
+        <Checkbox label="Remove the white paper around the seal (recommended)" checked={removeWhite} onChange={setRemoveWhite} />
+        <Checkbox label="Stamp the seal on A4 invoices and invoice PDFs" checked={Boolean(inv.seal_on_invoice) && Boolean(seal)} disabled={!seal} onChange={(v) => setInv({ ...inv, seal_on_invoice: v })} />
+        <Checkbox label="Also stamp it on thermal receipts" checked={Boolean(inv.seal_on_receipt) && Boolean(seal)} disabled={!seal} onChange={(v) => setInv({ ...inv, seal_on_receipt: v })} />
+        {error && <p className="text-sm text-bad">{error}</p>}
+        <p className="text-xs text-subtle">Click “Save business settings” below to use it on every POS computer and phone. Voided invoices are never stamped.</p>
+      </div>
     </Card>
   );
 }
