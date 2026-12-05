@@ -3,6 +3,7 @@ import { KeyRound, PlugZap, ShieldAlert } from "lucide-react";
 import logoUrl from "@/assets/ck-logo-full.png";
 import { normalizeSupabaseUrl, validateConnection } from "../../../shared/connection";
 import { Button } from "@/components/ui/Button";
+import { deviceWord, isAndroidApp } from "@/lib/device";
 import { Field, Input, Textarea } from "@/components/ui/Form";
 
 /** First-run screen: connect this computer to the CK Motors Supabase project. */
@@ -35,9 +36,9 @@ export function ConnectionSetup() {
     <div className="flex h-full items-center justify-center bg-canvas p-8">
       <div className="w-full max-w-xl rounded-2xl border border-line bg-card p-8 shadow-sm">
         <img src={logoUrl} alt="CK Motors" className="h-16" />
-        <h1 className="mt-6 text-xl font-semibold">Connect this computer</h1>
+        <h1 className="mt-6 text-xl font-semibold">Connect this {deviceWord()}</h1>
         <p className="mt-1 text-sm text-muted">
-          Enter the CK Motors Supabase project URL and its <b>anon public</b> key (Supabase → Project Settings → API). This is done once per computer.
+          Enter the CK Motors Supabase project URL and its <b>anon public</b> key (Supabase → Project Settings → API). This is done once per {deviceWord()}.
         </p>
         <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
           <Field label="Project URL" required><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://xxxxxxxxxxxx.supabase.co" autoFocus spellCheck={false} /></Field>
@@ -49,7 +50,7 @@ export function ConnectionSetup() {
           {error && <p className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">{error}</p>}
           <Button type="submit" variant="primary" size="lg" loading={busy} icon={<PlugZap className="size-4" />}>Connect</Button>
         </form>
-        <p className="mt-4 flex items-center gap-1.5 text-xs text-subtle"><KeyRound className="size-3.5" /> Saved on this computer only. Sign-in sessions are encrypted with Windows.</p>
+        <p className="mt-4 flex items-center gap-1.5 text-xs text-subtle"><KeyRound className="size-3.5" /> Saved on this {deviceWord()} only. Sign-in sessions are encrypted with {isAndroidApp() ? "the Android Keystore" : "Windows"}.</p>
       </div>
     </div>
   );

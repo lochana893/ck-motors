@@ -3,3 +3,12 @@
 export function isPhone(): boolean {
   return document.documentElement.dataset.platform === "android" || window.matchMedia("(max-width: 767px)").matches;
 }
+
+export function isAndroidApp(): boolean {
+  return document.documentElement.dataset.platform === "android";
+}
+
+/** "phone" in the Android app, "computer" on Windows. */
+export function deviceWord(): string {
+  return isAndroidApp() ? "phone" : "computer";
+}

@@ -6,6 +6,7 @@ import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import logoUrl from "@/assets/ck-logo-full.png";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
+import { deviceWord } from "@/lib/device";
 import { Field, Input } from "@/components/ui/Form";
 
 const schema = z.object({
@@ -79,7 +80,7 @@ export function LoginPage({ version }: { version: string }) {
             </form>
           </div>
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-subtle">
-            <ShieldCheck className="size-3.5" /> Session encrypted on this computer · v{version}
+            <ShieldCheck className="size-3.5" /> Session encrypted on this {deviceWord()} · v{version}
           </p>
         </div>
       </div>

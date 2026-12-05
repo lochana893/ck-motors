@@ -12,6 +12,7 @@ import { receiptHtml } from "@/print/documents";
 import { usePrint } from "@/print/usePrint";
 import { Button } from "@/components/ui/Button";
 import { Card, KeyValue, Notice, PageHeader, Tabs } from "@/components/ui/Display";
+import { deviceWord } from "@/lib/device";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Form";
 
 type Tab = "business" | "device" | "registers" | "about";
@@ -29,7 +30,7 @@ export function SettingsPage() {
           onChange={setTab}
           tabs={[
             ...(manage ? [{ key: "business" as const, label: "Business & documents" }] : []),
-            { key: "device", label: "This computer" },
+            { key: "device", label: `This ${deviceWord()}` },
             ...(manage ? [{ key: "registers" as const, label: "Cash registers" }] : []),
             { key: "about", label: "About" },
           ]}
