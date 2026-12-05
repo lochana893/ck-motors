@@ -1,6 +1,8 @@
 import { NavLink } from "react-router-dom";
 import clsx from "clsx";
-import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
+import { useState } from "react";
+import { ChevronsLeft, ChevronsRight, KeyRound, LogOut } from "lucide-react";
+import { ChangePasswordModal } from "@/modules/auth/ChangePasswordModal";
 import markUrl from "@/assets/ck-mark.png";
 import { NAV, canSee } from "@/app/nav";
 import { useAuth } from "@/context/AuthContext";
@@ -12,6 +14,7 @@ export function Sidebar({ version, mobileOpen = false, onClose }: { version: str
   const { device, updateDevice } = useSettings();
   // The collapsed rail is a desktop option; the phone drawer always shows labels.
   const collapsed = Boolean(device?.sidebarCollapsed) && !mobileOpen;
+  const [pwOpen, setPwOpen] = useState(false);
   const items = NAV.filter((n) => canSee(n, can, isAdmin));
   const sections = [...new Set(items.map((i) => i.section))];
 
@@ -84,6 +87,11 @@ export function Sidebar({ version, mobileOpen = false, onClose }: { version: str
             </div>
           )}
           {!collapsed && (
+            <button onClick={() => setPwOpen(true)} className="rounded p-1.5 text-white/50 hover:bg-side-3 hover:text-white" title="Change my password" aria-label="Change my password">
+              <KeyRound className="size-4" />
+            </button>
+          )}
+          {!collapsed && (
             <button onClick={() => void signOut()} className="rounded p-1.5 text-white/50 hover:bg-side-3 hover:text-white" title="Sign out" aria-label="Sign out">
               <LogOut className="size-4" />
             </button>
@@ -102,6 +110,7 @@ export function Sidebar({ version, mobileOpen = false, onClose }: { version: str
         </div>
       </div>
     </aside>
+    <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
     </>
   );
 }

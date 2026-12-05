@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, Notice, PageHeader } from "@/components/ui/Display";
 import { DataTable } from "@/components/ui/DataTable";
 import { Checkbox, Field, Input, Select } from "@/components/ui/Form";
-import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 
 type StaffRow = Profile & { perms: Permission[]; must_change_password?: boolean | null; limited: boolean };
 type EditMode = "staff" | "limit" | "limited";
@@ -26,6 +26,7 @@ export function StaffPage() {
   const [editing, setEditing] = useState<{ row: StaffRow; mode: EditMode } | null>(null);
   const [account, setAccount] = useState<StaffRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState<StaffRow | null>(null);
   const [tempPassword, setTempPassword] = useState<{ name: string; email: string; password: string } | null>(null);
 
   const staff = useAsync(async () => {
@@ -88,6 +89,7 @@ export function StaffPage() {
                 <div className="flex justify-end gap-1">
                   {(r.role === "staff" || r.limited) && posReady && <Button size="sm" variant="ghost" icon={<ShieldCheck className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing({ row: r, mode: r.limited ? "limited" : "staff" }); }}>Permissions</Button>}
                   {isAdmin && r.role === "admin" && !r.limited && r.id !== me?.id && posReady && limitsReady && <Button size="sm" variant="ghost" icon={<Lock className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setEditing({ row: r, mode: "limit" }); }}>Limit access</Button>}
+                  {isAdmin && r.id !== me?.id && <Button size="sm" variant="ghost" icon={<KeyRound className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setResetting(r); }}>Reset password</Button>}
                   {isAdmin && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={(e) => { e.stopPropagation(); setAccount(r); }}>Account</Button>}
                 </div>
               ),
@@ -107,6 +109,11 @@ export function StaffPage() {
         onClose={() => setAccount(null)}
         onSaved={() => { setAccount(null); staff.reload(); }}
         onReset={(u, password) => { setAccount(null); staff.reload(); setTempPassword({ name: u.full_name ?? "", email: u.email ?? "", password }); }}
+      />
+      <ResetPasswordDialog
+        user={resetting}
+        onClose={() => setResetting(null)}
+        onDone={(u, password) => { setResetting(null); staff.reload(); setTempPassword({ name: u.full_name ?? "", email: u.email ?? "", password }); }}
       />
       <TempPasswordModal info={tempPassword} onClose={() => setTempPassword(null)} />
     </div>
@@ -340,5 +347,27 @@ function PermissionEditor({ staff, mode, onClose, onSaved }: { staff: StaffRow |
       {save.error && <p className="mt-3 text-sm text-bad">{save.error}</p>}
       {restore.error && <p className="mt-3 text-sm text-bad">{restore.error}</p>}
     </Modal>
+  );
+}
+
+/** Admin resets a forgotten password: the website makes a new temporary password, shown once. */
+function ResetPasswordDialog({ user, onClose, onDone }: { user: StaffRow | null; onClose: () => void; onDone: (u: StaffRow, password: string) => void }) {
+  const reset = useSubmit(async () => {
+    if (!user) return;
+    const res = await adminUsersRequest<{ temporaryPassword: string }>({ method: "PATCH", body: { id: user.id, action: "reset" } });
+    onDone(user, res.temporaryPassword);
+  });
+  return (
+    <ConfirmDialog
+      open={Boolean(user)}
+      title={`Reset password · ${user?.full_name ?? ""}`}
+      message={<>A new temporary password is created for <b>{user?.email}</b>. Their old password stops working immediately. Give the new one to them privately; they will be asked to choose their own after signing in.</>}
+      confirmLabel="Reset password"
+      danger
+      busy={reset.busy}
+      error={reset.error}
+      onConfirm={() => void reset.run()}
+      onClose={onClose}
+    />
   );
 }

@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import logoUrl from "@/assets/ck-logo-full.png";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +19,8 @@ export function LoginPage({ version }: { version: string }) {
   const { signIn } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [show, setShow] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const websiteUrl = useWebsiteUrl();
   const { register, handleSubmit, formState } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
   const onSubmit = handleSubmit(async (v) => {
@@ -78,6 +80,18 @@ export function LoginPage({ version }: { version: string }) {
               {error && <div className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad" role="alert">{error}</div>}
               <Button type="submit" variant="primary" size="lg" loading={formState.isSubmitting} className="mt-1 w-full">Sign in</Button>
             </form>
+            <button type="button" onClick={() => setForgot((f) => !f)} className="mt-4 flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink">
+              <KeyRound className="size-3.5" /> Forgot password?
+            </button>
+            {forgot && (
+              <div className="mt-3 rounded-lg border border-line bg-card-2 p-3 text-sm text-muted">
+                <p><b className="text-ink">Staff:</b> ask an administrator. They can reset it in <b>Staff &amp; Permissions → Reset password</b> and give you a temporary password.</p>
+                <p className="mt-2"><b className="text-ink">Administrators:</b> reset it by email on the website, or ask another administrator.</p>
+                <a href={`${websiteUrl}/forgot-password`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 font-medium text-brand hover:underline">
+                  Open the website reset page <ExternalLink className="size-3.5" />
+                </a>
+              </div>
+            )}
           </div>
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-subtle">
             <ShieldCheck className="size-3.5" /> Session encrypted on this {deviceWord()} · v{version}
@@ -86,4 +100,13 @@ export function LoginPage({ version }: { version: string }) {
       </div>
     </div>
   );
+}
+
+/** Website address from this device's settings (default https://ckmotors.lk). */
+function useWebsiteUrl() {
+  const [url, setUrl] = useState("https://ckmotors.lk");
+  useEffect(() => {
+    void window.ck.settings.get().then((d) => { if (/^https:\/\//.test(d.websiteUrl)) setUrl(d.websiteUrl.replace(/\/+$/, "")); }).catch(() => {});
+  }, []);
+  return url;
 }
