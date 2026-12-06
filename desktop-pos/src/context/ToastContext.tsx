@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { CheckCircle2, AlertTriangle, Info, X } from "lucide-react";
 import clsx from "clsx";
 
@@ -43,11 +43,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Memoised so components can safely list `toast` in effect dependencies: a new object on every
+// render made such effects re-run and reset forms (e.g. the purchase order supplier choice).
 export function useToast() {
   const push = useContext(ToastCtx);
-  return {
-    success: (m: string) => push("success", m),
-    error: (m: string) => push("error", m),
-    info: (m: string) => push("info", m),
-  };
+  return useMemo(
+    () => ({
+      success: (m: string) => push("success", m),
+      error: (m: string) => push("error", m),
+      info: (m: string) => push("info", m),
+    }),
+    [push],
+  );
 }
