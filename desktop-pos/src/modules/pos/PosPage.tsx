@@ -67,6 +67,14 @@ export function PosPage() {
 
   const [payOpen, setPayOpen] = useState(false);
   const [lineModal, setLineModal] = useState<LineType | null>(null);
+  const [linePrefill, setLinePrefill] = useState<LinePrefill | null>(null);
+  /** Opens "Part not in stock" with the part name / price filled in. */
+  const openOtherPart = useCallback((prefill: LinePrefill | null) => {
+    setLinePrefill(prefill);
+    setLineModal("custom");
+    setTerm("");
+    setResults([]);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [done, setDone] = useState<{ bundle: SaleBundle; tendered: number; change: number } | null>(null);
@@ -195,7 +203,11 @@ export function PosPage() {
     (part: Part) => {
       if (workshop) return;
       if (part.quantity_in_stock <= 0) {
-        toast.error(`${part.part_name} is out of stock.`);
+        if (can("custom_lines")) {
+          openOtherPart({ description: part.part_name, part_number: part.part_number, price: num(part.selling_price), note: `${part.part_name} shows 0 in stock. You can still bill it here at your own price. It is not deducted from inventory stock.` });
+        } else {
+          toast.error(`${part.part_name} is out of stock.`);
+        }
         return;
       }
       setLines((prev) => {
@@ -213,7 +225,7 @@ export function PosPage() {
       setResults([]);
       searchRef.current?.focus();
     },
-    [toast, workshop],
+    [toast, workshop, can, openOtherPart],
   );
 
   const onSearchKey = async (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -232,6 +244,7 @@ export function PosPage() {
         return toast.error((err as Error).message);
       }
       if (results[active]) addPart(results[active]!);
+      else if (can("custom_lines")) openOtherPart({ description: code, part_number: null, price: null, note: `"${code}" is not in the inventory. Add it with your own price. It is not deducted from inventory stock.` });
       else toast.error(`No part found for "${code}"`);
     }
   };
@@ -242,7 +255,7 @@ export function PosPage() {
       if (payOpen || lineModal || done) return;
       if (e.key === "F2") { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === "F4" && !workshop) { e.preventDefault(); setLineModal("service"); }
-      if (e.key === "F6" && !workshop && can("custom_lines")) { e.preventDefault(); setLineModal("custom"); }
+      if (e.key === "F6" && !workshop && can("custom_lines")) { e.preventDefault(); openOtherPart(null); }
       if (e.key === "F8") { e.preventDefault(); if (lines.length || workshop) resetSale(); }
       if (e.key === "F9") { e.preventDefault(); openPay(); }
     };
@@ -341,9 +354,10 @@ export function PosPage() {
               className="h-12 w-full rounded-lg border border-line bg-card-2 pr-20 pl-11 text-base text-ink placeholder:text-subtle focus:border-brand focus:bg-card focus:ring-2 focus:ring-brand/15 focus:outline-none disabled:opacity-60"
             />
             <kbd className="absolute top-1/2 right-3 hidden -translate-y-1/2 rounded md:block border border-line bg-card px-1.5 font-mono text-[10px] text-subtle">F2</kbd>
-            {(results.length > 0 || (searching && term)) && (
+            {(results.length > 0 || (term.trim() && debounced.trim() === term.trim() && !workshop)) && (
               <div className="absolute z-20 mt-1 max-h-[420px] w-full overflow-y-auto rounded-lg border border-line bg-card shadow-2xl">
                 {searching && results.length === 0 && <div className="px-4 py-3 text-sm text-muted">Searching…</div>}
+                {!searching && results.length === 0 && !can("custom_lines") && <div className="px-4 py-3 text-sm text-muted">No part found for “{term.trim()}”.</div>}
                 {results.map((p, i) => (
                   <button
                     key={p.id}
@@ -361,12 +375,25 @@ export function PosPage() {
                     <div className="tabular w-28 text-right font-semibold">{money(p.selling_price)}</div>
                   </button>
                 ))}
+                {!searching && can("custom_lines") && (
+                  <button
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => openOtherPart({ description: term.trim(), part_number: null, price: null, note: null })}
+                    className="flex w-full items-center gap-3 border-t border-line bg-card-2 px-4 py-3 text-left text-sm hover:bg-brand-50 dark:hover:bg-brand/10"
+                  >
+                    <Plus className="size-4 shrink-0 text-brand" />
+                    <span>
+                      {results.length === 0 ? <>No part found. </> : null}
+                      Add <b>“{term.trim()}”</b> as a part not in stock, with your own price
+                    </span>
+                  </button>
+                )}
               </div>
             )}
           </div>
           <Button size="lg" className="flex-1 md:flex-none" icon={<Wrench className="size-4" />} onClick={() => setLineModal("service")} disabled={Boolean(workshop)} kbd="F4">Service</Button>
           {can("custom_lines") && (
-            <Button size="lg" className="flex-1 md:flex-none" icon={<Plus className="size-4" />} onClick={() => setLineModal("custom")} disabled={Boolean(workshop)} kbd="F6">Custom</Button>
+            <Button size="lg" className="flex-1 md:flex-none" icon={<Plus className="size-4" />} onClick={() => openOtherPart(null)} disabled={Boolean(workshop)} kbd="F6">Part not in stock</Button>
           )}
         </div>
 
@@ -526,10 +553,12 @@ export function PosPage() {
 
       <AddLineModal
         type={lineModal}
-        onClose={() => setLineModal(null)}
+        prefill={linePrefill}
+        onClose={() => { setLineModal(null); setLinePrefill(null); }}
         onAdd={(l) => {
           setLines((prev) => [...prev, l]);
           setLineModal(null);
+          setLinePrefill(null);
           searchRef.current?.focus();
         }}
       />
@@ -604,7 +633,7 @@ function CartRow({ line, canPrice, canDiscount, onChange, onRemove }: {
       <td className="px-4 py-2">
         <div className="flex items-center gap-2">
           <span className="font-medium text-ink">{line.description}</span>
-          {line.line_type !== "part" && <Badge tone={line.line_type === "custom" ? "warn" : "info"}>{line.line_type}</Badge>}
+          {line.line_type !== "part" && <Badge tone={line.line_type === "custom" ? "warn" : "info"}>{line.line_type === "custom" ? "not in stock" : line.line_type}</Badge>}
         </div>
         <div className="text-xs text-muted">
           {line.part_number}
@@ -666,30 +695,43 @@ function CartRow({ line, canPrice, canDiscount, onChange, onRemove }: {
   );
 }
 
-function AddLineModal({ type, onClose, onAdd }: { type: LineType | null; onClose: () => void; onAdd: (l: CartLine) => void }) {
+export interface LinePrefill {
+  description: string;
+  part_number: string | null;
+  price: number | null;
+  note: string | null;
+}
+
+function AddLineModal({ type, prefill, onClose, onAdd }: { type: LineType | null; prefill: LinePrefill | null; onClose: () => void; onAdd: (l: CartLine) => void }) {
   const [kind, setKind] = useState<LineType>("service");
   const [description, setDescription] = useState("");
+  const [partNo, setPartNo] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const isPart = type === "custom";
 
   useEffect(() => {
     if (type) {
       setKind(type === "custom" ? "custom" : "service");
-      setDescription("");
+      setDescription(prefill?.description ?? "");
+      setPartNo(prefill?.part_number ?? "");
       setQuantity("1");
-      setPrice("");
+      setPrice(prefill?.price != null ? String(prefill.price) : "");
       setError(null);
     }
-  }, [type]);
+  }, [type, prefill]);
 
   const submit = () => {
     const q = num(quantity);
     const p = num(price);
-    if (!description.trim()) return setError("Enter a description.");
+    if (!description.trim()) return setError(isPart ? "Enter the part or item name." : "Enter a description.");
     if (q <= 0) return setError("Quantity must be more than zero.");
     if (price === "" || p < 0) return setError("Enter a valid price.");
-    onAdd({ key: crypto.randomUUID(), line_type: kind, part: null, description: description.trim(), part_number: null, quantity: q, unit_price: round2(p), line_discount: 0 });
+    onAdd({
+      key: crypto.randomUUID(), line_type: kind, part: null, description: description.trim(),
+      part_number: isPart ? partNo.trim() || null : null, quantity: q, unit_price: round2(p), line_discount: 0,
+    });
   };
 
   return (
@@ -697,11 +739,15 @@ function AddLineModal({ type, onClose, onAdd }: { type: LineType | null; onClose
       open={Boolean(type)}
       onClose={onClose}
       size="sm"
-      title={type === "custom" ? "Custom invoice line" : "Add service / labour charge"}
+      title={isPart ? "Part or item not in stock" : "Add service / labour charge"}
+      subtitle={isPart ? "Bill any part or item with your own price" : undefined}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit}>Add to cart</Button></>}
     >
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        {type !== "custom" && (
+        {isPart && (
+          <Notice>{prefill?.note || "Use this for a part you bought from outside or that is not in the inventory list. It is printed on the invoice like any other part, but it is not deducted from inventory stock."}</Notice>
+        )}
+        {!isPart && (
           <Field label="Type">
             <Select value={kind} onChange={(e) => setKind(e.target.value as LineType)}>
               <option value="service">Service charge</option>
@@ -709,13 +755,17 @@ function AddLineModal({ type, onClose, onAdd }: { type: LineType | null; onClose
             </Select>
           </Field>
         )}
-        <Field label="Description" required>
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={type === "custom" ? "e.g. Towing charge" : "e.g. Full service labour"} maxLength={200} data-autofocus />
+        <Field label={isPart ? "Part / item name" : "Description"} required>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={isPart ? "e.g. Brake pads (front) – Vitz" : "e.g. Full service labour"} maxLength={200} data-autofocus={!prefill?.description || undefined} />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Quantity"><Input type="number" min="0.5" step="0.5" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
-          <Field label="Unit price" required><MoneyInput value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        {isPart && (
+          <Field label="Part number (optional)"><Input value={partNo} onChange={(e) => setPartNo(e.target.value)} maxLength={80} /></Field>
+        )}
+        <div className="grid grid-cols-2 gap-3 keep-cols">
+          <Field label="Quantity"><Input type="number" inputMode="decimal" min="0.5" step="0.5" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+          <Field label="Unit price (Rs.)" required><MoneyInput value={price} onChange={(e) => setPrice(e.target.value)} data-autofocus={prefill?.description ? true : undefined} /></Field>
         </div>
+        {price !== "" && num(quantity) > 0 && <p className="text-right text-sm text-muted">Line total: <b className="text-ink">{money(round2(num(quantity) * num(price)))}</b></p>}
         {error && <p className="text-sm text-bad">{error}</p>}
         <button type="submit" className="hidden" />
       </form>
