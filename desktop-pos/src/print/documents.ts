@@ -142,6 +142,10 @@ const A4_CSS = `
   table.items{width:100%;border-collapse:collapse}
   table.items th{background:#14161b;color:#fff;font-size:10.5px;text-transform:uppercase;text-align:left;padding:6px 8px}
   table.items td{padding:6px 8px;border-bottom:1px solid #e5e5e5;vertical-align:top}
+  table.items th.r,table.items td.r{text-align:right;white-space:nowrap}
+  table.lines{table-layout:fixed}
+  table.lines td:nth-child(2){overflow-wrap:anywhere}
+  .sum td.r{white-space:nowrap}
   .r{text-align:right}.muted{color:#666}
   .sum{margin-left:auto;width:300px;margin-top:10px;border-collapse:collapse}
   .sum td{padding:4px 8px}.sum .g td{font-size:15px;font-weight:800;border-top:2px solid #111}
@@ -198,7 +202,7 @@ export function invoiceHtml(d: ReceiptData, b: Branding): string {
   <div class="muted">No. <b style="color:#111">${esc(s.invoice_number)}</b> · ${esc(fmtDateTime(s.created_at))} · Cashier: ${esc(d.cashierName)}</div></div>
   <div><div class="stamp ${s.status === "paid" ? "ok" : ""}">${esc(statusLabel(s))}</div>${paidOn ? `<div class="paidnote">Paid in full ${esc(fmtDate(paidOn))}</div>` : ""}</div></div>
   <div class="grid"><div class="box"><h4>Bill to</h4>${customer}</div><div class="box"><h4>Vehicle</h4>${vehicle}</div></div>
-  <table class="items"><thead><tr><th style="width:28px">#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+  <table class="items lines"><colgroup><col style="width:7%"><col><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:16%"></colgroup><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
   <table class="sum">
     <tr><td>Subtotal</td><td class="r">${esc(money(s.subtotal))}</td></tr>
     ${Number(s.discount_total) > 0 ? `<tr><td>Discount</td><td class="r">-${esc(money(s.discount_total))}</td></tr>` : ""}
@@ -227,7 +231,7 @@ export function quotationHtml(q: Quotation, items: QuotationItem[], customer: Pr
   <div class="title"><div><h1>QUOTATION</h1><div class="muted">No. <b style="color:#111">${esc(q.quotation_number)}</b> · ${esc(fmtDate(q.created_at))}${q.valid_until ? ` · Valid until ${esc(fmtDate(q.valid_until))}` : ""}</div></div></div>
   <div class="grid"><div class="box"><h4>Prepared for</h4><b>${esc(name)}</b><br>${esc(phone)}</div>
   <div class="box"><h4>Vehicle</h4><b>${esc(vehicle?.registration_number || q.vehicle_registration || "—")}</b>${vehicle ? `<br>${esc([vehicle.brand, vehicle.model].filter(Boolean).join(" "))}` : ""}</div></div>
-  <table class="items"><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+  <table class="items lines"><colgroup><col style="width:7%"><col><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:16%"></colgroup><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Discount</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
   <table class="sum"><tr><td>Subtotal</td><td class="r">${esc(money(q.subtotal))}</td></tr>
   ${Number(q.discount_total) > 0 ? `<tr><td>Discount</td><td class="r">-${esc(money(q.discount_total))}</td></tr>` : ""}
   <tr class="g"><td>Estimated total</td><td class="r">${esc(money(q.total))}</td></tr></table>
@@ -245,7 +249,7 @@ export function purchaseOrderHtml(po: PurchaseOrder, items: PurchaseOrderItem[],
   <div class="title"><div><h1>PURCHASE ORDER</h1><div class="muted">No. <b style="color:#111">${esc(po.po_number)}</b> · ${esc(fmtDate(po.order_date))}${po.expected_date ? ` · Expected ${esc(fmtDate(po.expected_date))}` : ""}</div></div><div class="stamp">${esc(titleCase(po.status).toUpperCase())}</div></div>
   <div class="grid"><div class="box"><h4>Supplier</h4><b>${esc(supplier?.supplier_name ?? "")}</b><br>${esc(supplier?.contact_person ?? "")}<br>${esc(supplier?.phone ?? "")}<br>${esc(supplier?.address ?? "")}</div>
   <div class="box"><h4>Deliver to</h4><b>${esc(b.business.name)}</b><br>${esc(b.business.address)}<br>${esc(b.business.phone)}</div></div>
-  <table class="items"><thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Unit cost</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
+  <table class="items lines"><colgroup><col style="width:7%"><col><col style="width:10%"><col style="width:17%"><col style="width:18%"></colgroup><thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Unit cost</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
   <table class="sum"><tr class="g"><td>Total</td><td class="r">${esc(money(po.total))}</td></tr></table>
   ${po.notes ? `<p><b>Notes:</b> ${esc(po.notes)}</p>` : ""}
   <div class="sig"><div>Prepared by</div><div>Authorised signature</div></div>`;
