@@ -25,11 +25,23 @@ export interface Branding {
 
 const FONT = `"Segoe UI", "Nirmala UI", "Iskoola Pota", Arial, sans-serif`;
 
-function shell(title: string, css: string, body: string): string {
+function shell(title: string, css: string, body: string, bodyAttrs = ""): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'">
 <title>${esc(title)}</title><style>*{box-sizing:border-box}body{margin:0;font-family:${FONT};color:#111}${css}</style></head>
-<body>${body}</body></html>`;
+<body${bodyAttrs}>${body}</body></html>`;
+}
+
+/** Thermal roll: 80 mm paper prints about 72 mm wide, 58 mm paper about 48 mm. */
+function roll(b: Branding) {
+  const narrow = Number(b.receipt.paper_width_mm) === 58;
+  return {
+    attrs: narrow ? ` data-paper="58"` : ` data-paper="80"`,
+    width: narrow ? "48mm" : "72mm",
+    margin: narrow ? "0" : "0 auto",
+    font: narrow ? "10px" : "11.5px",
+    logo: narrow ? 36 : 48,
+  };
 }
 
 function logo(b: Branding, height: number) {
@@ -75,8 +87,9 @@ export interface ReceiptData {
 export function receiptHtml(d: ReceiptData, b: Branding): string {
   const s = d.sale;
   const customerName = d.customer?.full_name || s.customer_name;
+  const r = roll(b);
   const css = `
-  body{width:72mm;margin:0 auto;padding:2mm 0 6mm;font-size:11.5px;line-height:1.35}
+  body{width:${r.width};margin:${r.margin};padding:2mm 0 6mm;font-size:${r.font};line-height:1.35;overflow-wrap:anywhere}
   .c{text-align:center}.r{text-align:right}.b{font-weight:700}
   h1{font-size:15px;margin:4px 0 0}.muted{color:#333;font-size:10.5px}
   hr{border:0;border-top:1px dashed #000;margin:6px 0}
@@ -91,7 +104,7 @@ export function receiptHtml(d: ReceiptData, b: Branding): string {
     )
     .join("");
   const body = `
-  <div class="c">${logo(b, 48)}
+  <div class="c">${logo(b, r.logo)}
     <div class="muted">${esc(b.business.address)}</div>
     ${b.business.phone ? `<div class="muted">Tel: ${esc(b.business.phone)}</div>` : ""}
   </div>
@@ -123,7 +136,7 @@ export function receiptHtml(d: ReceiptData, b: Branding): string {
   <hr>
   <div class="c muted">${esc(b.receipt.footer)}</div>
   <div class="c muted" style="margin-top:2px">${esc(b.business.tagline)}</div>`;
-  return shell(`Receipt ${s.invoice_number}`, css, body);
+  return shell(`Receipt ${s.invoice_number}`, css, body, r.attrs);
 }
 
 // ---------------------------------------------------------------- A4 documents
@@ -283,9 +296,9 @@ export function zReportHtml(z: RegisterSummary, b: Branding, mode: "receipt" | "
   <hr><div class="c muted">Printed ${esc(fmtDateTime(new Date()))}</div>
   <div style="margin-top:28px;border-top:1px solid #000;width:60%;text-align:center;font-size:10px">Cashier signature</div>`;
   const css = mode === "receipt"
-    ? `body{width:72mm;margin:0 auto;padding:2mm 0 6mm;font-size:11.5px}.c{text-align:center}.r{text-align:right}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}hr{border:0;border-top:1px dashed #000;margin:6px 0}.muted{color:#333;font-size:10.5px}small{font-size:9.5px}`
+    ? `body{width:${roll(b).width};margin:${roll(b).margin};padding:2mm 0 6mm;font-size:${roll(b).font};overflow-wrap:anywhere}.c{text-align:center}.r{text-align:right}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}hr{border:0;border-top:1px dashed #000;margin:6px 0}.muted{color:#333;font-size:10.5px}small{font-size:9.5px}`
     : `@page{size:A4;margin:16mm}body{width:120mm;margin:0 auto;font-size:13px}.c{text-align:center}.r{text-align:right}table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}hr{border:0;border-top:1px dashed #888;margin:8px 0}.muted{color:#555}`;
-  return shell(`Register report`, css, body);
+  return shell(`Register report`, css, body, mode === "receipt" ? roll(b).attrs : "");
 }
 
 // ---------------------------------------------------------------- generic tabular report

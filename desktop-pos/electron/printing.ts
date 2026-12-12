@@ -6,7 +6,7 @@ import { log } from "./logger";
 // Documents are rendered in a hidden, sandboxed window from a data: URL. The HTML is built by
 // the renderer with every user value escaped, and carries its own CSP that blocks scripts.
 
-const RECEIPT_WIDTH_MICRONS = 80_000;
+const RECEIPT_WIDTH_MICRONS = { "80": 80_000, "58": 58_000 } as const;
 const A4 = { width: 210_000, height: 297_000 };
 
 async function renderHidden(html: string): Promise<BrowserWindow> {
@@ -41,9 +41,18 @@ async function contentHeightMicrons(win: BrowserWindow): Promise<number> {
   }
 }
 
+async function paperWidth(win: BrowserWindow): Promise<number> {
+  try {
+    const v = (await win.webContents.executeJavaScript("document.body && document.body.dataset.paper", true)) as unknown;
+    return v === "58" ? RECEIPT_WIDTH_MICRONS["58"] : RECEIPT_WIDTH_MICRONS["80"];
+  } catch {
+    return RECEIPT_WIDTH_MICRONS["80"];
+  }
+}
+
 async function pageSizeFor(win: BrowserWindow, mode: PrintMode) {
   if (mode === "a4") return A4;
-  return { width: RECEIPT_WIDTH_MICRONS, height: await contentHeightMicrons(win) };
+  return { width: await paperWidth(win), height: await contentHeightMicrons(win) };
 }
 
 export async function listPrinters(owner: BrowserWindow): Promise<PrinterInfo[]> {
