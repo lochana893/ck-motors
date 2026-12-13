@@ -14,12 +14,22 @@ export interface PaymentResult {
   balance: number;
 }
 
-export function PaymentModal({ open, total, registerOpen, allowCredit, creditHint, busy, error, onClose, onConfirm }: {
+export interface WalkInFields {
+  name: string;
+  phone: string;
+  setName: (v: string) => void;
+  setPhone: (v: string) => void;
+  isWalkIn: boolean;
+  useWalkIn: () => void;
+}
+
+export function PaymentModal({ open, total, registerOpen, allowCredit, creditHint, walkIn, busy, error, onClose, onConfirm }: {
   open: boolean;
   total: number;
   registerOpen: boolean;
   allowCredit: boolean;
   creditHint: string;
+  walkIn?: WalkInFields | null;
   busy: boolean;
   error: string | null;
   onClose: () => void;
@@ -31,6 +41,7 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
   const [bank, setBank] = useState("");
   const [bankRef, setBankRef] = useState("");
   const cashRef = useRef<HTMLInputElement>(null);
+  const [askWho, setAskWho] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -39,6 +50,7 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
       setCardRef("");
       setBank("");
       setBankRef("");
+      setAskWho(false);
       setTimeout(() => cashRef.current?.select(), 50);
     }
   }, [open, total, registerOpen]);
@@ -86,9 +98,12 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
             variant="secondary"
             size="lg"
             icon={<FileClock className="size-4" />}
-            disabled={busy || total <= 0 || !allowCredit}
-            title={allowCredit ? "Give the customer an invoice marked UNPAID. No money is recorded." : creditHint}
-            onClick={() => onConfirm({ payments: [], tendered: 0, change: 0, balance: total })}
+            disabled={busy || total <= 0}
+            title="Give the customer an invoice marked UNPAID. No money is recorded."
+            onClick={() => {
+              if (allowCredit) onConfirm({ payments: [], tendered: 0, change: 0, balance: total });
+              else setAskWho(true);
+            }}
           >
             Unpaid invoice (pay later)
           </Button>
@@ -163,9 +178,31 @@ export function PaymentModal({ open, total, registerOpen, allowCredit, creditHin
           {creditBlocked && <p className="mt-2 rounded bg-warn/20 p-2 text-xs text-amber-100">{creditHint}</p>}
         </div>
       </div>
+      {askWho && (
+        <div className={"mt-4 flex flex-col gap-3 rounded-lg border-2 p-4 text-sm " + (allowCredit ? "border-ok bg-ok-bg" : "border-warn bg-warn-bg")} role="alert">
+          <p className={"font-semibold " + (allowCredit ? "text-ok" : "text-warn")}>{allowCredit ? "Ready: the invoice will be saved as UNPAID." : "Who is this unpaid invoice for?"}</p>
+          {walkIn && walkIn.isWalkIn ? (
+            <>
+              <p className="text-ink">Customer name and phone number, so the balance can be collected later.</p>
+              <div className="grid grid-cols-2 gap-3 keep-cols">
+                <Input placeholder="Customer name" value={walkIn.name} onChange={(e) => walkIn.setName(e.target.value)} maxLength={120} autoFocus />
+                <Input placeholder="Phone number" inputMode="tel" value={walkIn.phone} onChange={(e) => walkIn.setPhone(e.target.value)} maxLength={20} />
+              </div>
+            </>
+          ) : !allowCredit ? (
+            <p className="text-ink">
+              Choose the registered customer in the cart (Back to cart → Customer &amp; vehicle), or{" "}
+              {walkIn && <button type="button" className="font-semibold text-brand underline" onClick={walkIn.useWalkIn}>use a walk-in name and phone instead</button>}.
+            </p>
+          ) : null}
+          <div className="flex justify-end">
+            <Button variant="success" icon={<FileClock className="size-4" />} loading={busy} disabled={!allowCredit || total <= 0} onClick={() => onConfirm({ payments: [], tendered: 0, change: 0, balance: total })}>Save unpaid invoice</Button>
+          </div>
+        </div>
+      )}
       <p className="mt-4 rounded-md bg-card-2 px-3 py-2 text-xs text-muted">
         Only enter the money you actually received now. If the customer will pay later, press <b>Unpaid invoice (pay later)</b>: the invoice is printed as UNPAID and nothing is added to cash or income until you record the payment.
-        {!allowCredit && <> {creditHint}</>}
+
       </p>
       {error && <p className="mt-4 rounded-md bg-bad-bg px-3 py-2 text-sm text-bad" role="alert">{error}</p>}
     </Modal>

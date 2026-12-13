@@ -15,19 +15,31 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
   dismissable?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  // Latest close handler / dismissable flag, so the effects below do not re-run when the parent
+  // re-renders with a new inline onClose (that used to move the cursor back to the first field).
+  const closeRef = useRef(onClose);
+  const dismissRef = useRef(dismissable);
+  closeRef.current = onClose;
+  dismissRef.current = dismissable;
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissable) {
+      if (e.key === "Escape" && dismissRef.current) {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+
+  // Focus the first field only when the dialog opens.
+  useEffect(() => {
+    if (!open) return;
     const first = panel.current?.querySelector<HTMLElement>("[data-autofocus], input:not([type=hidden]), select, textarea");
     first?.focus();
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, onClose, dismissable]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(

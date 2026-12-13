@@ -545,6 +545,7 @@ export function PosPage() {
         registerOpen={Boolean(registerSession)}
         allowCredit={hasCustomer || Boolean(workshop)}
         creditHint={creditHint}
+        walkIn={workshop ? null : { name: walkName, phone: walkPhone, setName: setWalkName, setPhone: setWalkPhone, isWalkIn: customerMode === "walkin", useWalkIn: () => setCustomerMode("walkin") }}
         busy={busy}
         error={payError}
         onClose={() => setPayOpen(false)}
