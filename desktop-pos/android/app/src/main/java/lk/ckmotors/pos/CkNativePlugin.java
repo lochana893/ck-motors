@@ -142,6 +142,8 @@ public class CkNativePlugin extends Plugin {
             return;
         }
         final String jobName = job.replaceAll("[^A-Za-z0-9._ -]", "");
+        // Receipts built for 58 mm paper carry <body data-paper="58">.
+        final boolean narrowRoll = html.contains("<body data-paper=\"58\">");
         getActivity().runOnUiThread(() -> {
             try {
                 WebView view = new WebView(getContext());
@@ -161,8 +163,12 @@ public class CkNativePlugin extends Plugin {
                         PrintDocumentAdapter adapter = v.createPrintDocumentAdapter(jobName.isEmpty() ? "CK Motors" : jobName);
                         PrintAttributes.Builder attrs = new PrintAttributes.Builder();
                         if ("receipt".equals(mode)) {
-                            // 80 mm roll (about 3.15 in); height is long enough for a receipt.
-                            attrs.setMediaSize(new PrintAttributes.MediaSize("ck_receipt_80", "Receipt 80 mm", 3150, 11690));
+                            // 80 mm roll (about 3.15 in) or 58 mm roll (about 2.28 in); long enough for a receipt.
+                            if (narrowRoll) {
+                                attrs.setMediaSize(new PrintAttributes.MediaSize("ck_receipt_58", "Receipt 58 mm", 2283, 11690));
+                            } else {
+                                attrs.setMediaSize(new PrintAttributes.MediaSize("ck_receipt_80", "Receipt 80 mm", 3150, 11690));
+                            }
                             attrs.setMinMargins(PrintAttributes.Margins.NO_MARGINS);
                         } else {
                             attrs.setMediaSize(PrintAttributes.MediaSize.ISO_A4);

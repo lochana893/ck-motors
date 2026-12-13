@@ -102,6 +102,7 @@ export function StaffPage() {
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(u, password) => { setCreating(false); staff.reload(); setTempPassword({ name: u.full_name ?? "", email: u.email ?? "", password }); }}
+        onPromoted={() => { setCreating(false); staff.reload(); }}
       />
       <AccountModal
         user={account}
@@ -120,11 +121,13 @@ export function StaffPage() {
   );
 }
 
-function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (u: WebsiteUser, password: string) => void }) {
+function CreateUserModal({ open, onClose, onCreated, onPromoted }: { open: boolean; onClose: () => void; onCreated: (u: WebsiteUser, password: string) => void; onPromoted: () => void }) {
   const toast = useToast();
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", role: "staff" as "admin" | "staff" });
   const [touched, setTouched] = useState(false);
-  useEffect(() => { if (open) { setForm({ full_name: "", email: "", phone: "", role: "staff" }); setTouched(false); } }, [open]);
+  const [existing, setExisting] = useState<WebsiteUser | null>(null);
+  const [newPassword, setNewPassword] = useState(false);
+  useEffect(() => { if (open) { setForm({ full_name: "", email: "", phone: "", role: "staff" }); setTouched(false); setExisting(null); setNewPassword(false); } }, [open]);
 
   const nameError = !form.full_name.trim() ? "Full name is required" : null;
   const emailError = !EMAIL_RE.test(form.email.trim()) ? "Enter a valid email address" : null;
@@ -132,12 +135,40 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
   const save = useSubmit(async () => {
     setTouched(true);
     if (nameError || emailError) return;
-    const res = await adminUsersRequest<{ user: WebsiteUser; temporaryPassword: string }>({
-      method: "POST",
-      body: { full_name: form.full_name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim() || undefined, role: form.role },
+    setExisting(null);
+    const email = form.email.trim().toLowerCase();
+    try {
+      const res = await adminUsersRequest<{ user: WebsiteUser; temporaryPassword: string }>({
+        method: "POST",
+        body: { full_name: form.full_name.trim(), email, phone: form.phone.trim() || undefined, role: form.role },
+      });
+      toast.success(`${form.role === "admin" ? "Administrator" : "Staff"} account created for ${res.user.full_name ?? form.full_name}`);
+      onCreated(res.user, res.temporaryPassword);
+    } catch (e) {
+      if (!/already (been )?registered|already exists/i.test((e as Error).message)) throw e;
+      // The email already has a website login (usually a customer who signed up on the website).
+      const list = await adminUsersRequest<{ users: WebsiteUser[] }>({ method: "GET" });
+      const found = list.users.find((u) => (u.email ?? "").trim().toLowerCase() === email);
+      if (!found) throw new Error("This email already has a website login, but no matching profile was found. Check it in the website admin area (Users).");
+      setNewPassword(false);
+      setExisting(found);
+    }
+  });
+
+  // Give an existing website account (customer) staff or admin access. Keeps their name, phone and password.
+  const promote = useSubmit(async () => {
+    if (!existing) return;
+    const res = await adminUsersRequest<{ user: WebsiteUser }>({
+      method: "PATCH",
+      body: { id: existing.id, action: "update", full_name: existing.full_name || form.full_name.trim(), phone: existing.phone || form.phone.trim(), role: form.role, status: "active" },
     });
-    toast.success(`${form.role === "admin" ? "Administrator" : "Staff"} account created for ${res.user.full_name ?? form.full_name}`);
-    onCreated(res.user, res.temporaryPassword);
+    let password = "";
+    if (newPassword) {
+      password = (await adminUsersRequest<{ temporaryPassword: string }>({ method: "PATCH", body: { id: existing.id, action: "reset" } })).temporaryPassword;
+    }
+    toast.success(`${res.user.full_name ?? existing.email} now has ${form.role === "admin" ? "administrator" : "staff"} access`);
+    if (password) onCreated(res.user, password);
+    else onPromoted();
   });
 
   return (
@@ -146,11 +177,13 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
       onClose={onClose}
       title="Add administrator or staff"
       subtitle="The account is created on the website, so the same email and password work on the website and in the POS."
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.busy} icon={<UserPlus className="size-4" />} onClick={() => void save.run()}>Create account</Button></>}
+      footer={existing && existing.role === "customer"
+        ? <><Button onClick={() => setExisting(null)}>Back</Button><Button variant="primary" loading={promote.busy} icon={<UserCog className="size-4" />} onClick={() => void promote.run()}>Give {form.role === "admin" ? "administrator" : "staff"} access</Button></>
+        : <><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.busy} disabled={Boolean(existing)} icon={<UserPlus className="size-4" />} onClick={() => void save.run()}>Create account</Button></>}
     >
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void save.run(); }}>
         <Field label="Full name" required error={touched ? nameError : null}><Input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} autoFocus maxLength={120} /></Field>
-        <Field label="Email (used to sign in)" required error={touched ? emailError : null}><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={254} spellCheck={false} /></Field>
+        <Field label="Email (used to sign in)" required error={touched ? emailError : null}><Input type="email" value={form.email} onChange={(e) => { setForm({ ...form, email: e.target.value }); setExisting(null); }} maxLength={254} spellCheck={false} /></Field>
         <Field label="Phone"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={30} placeholder="07X XXX XXXX" /></Field>
         <Field label="Role" required hint={form.role === "admin" ? "Administrators have full access to the POS and the website admin area, including adding other admins. You can limit their POS access afterwards." : "Staff can sign in; choose their POS permissions after creating the account."}>
           <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "admin" | "staff" })}>
@@ -159,6 +192,25 @@ function CreateUserModal({ open, onClose, onCreated }: { open: boolean; onClose:
           </Select>
         </Field>
         {save.error && <p className="rounded-md bg-bad-bg px-3 py-2 text-sm text-bad">{save.error}</p>}
+        {existing && (
+          <div className="flex flex-col gap-3 rounded-md border border-line bg-card p-3 text-sm">
+            <p className="font-semibold">This email already has a website account</p>
+            <p>
+              {existing.full_name || "No name"} · {existing.email}{existing.phone ? ` · ${existing.phone}` : ""}
+              <br />Role: <b>{titleCase(existing.role)}</b>{existing.status !== "active" ? ` (${existing.status})` : ""}
+            </p>
+            {existing.role === "customer" ? (
+              <>
+                <p>You can give this account {form.role === "admin" ? "administrator" : "staff"} access instead of creating a new one. Their vehicles, bookings and service history stay on the account. They keep their own password unless you tick the box below.</p>
+                {form.role === "admin" && <Notice tone="warn">Administrators get full access to the POS and the website admin area.</Notice>}
+                <Checkbox checked={newPassword} onChange={setNewPassword} label="Also give a new one-time password (use this if they forgot their password)" />
+                {promote.error && <p className="rounded-md bg-bad-bg px-3 py-2 text-bad">{promote.error}</p>}
+              </>
+            ) : (
+              <p>This person is already {existing.role === "admin" ? "an administrator" : "a staff member"}{existing.status !== "active" ? ", but the account is disabled. Close this window and open Account on their row to activate it" : ". Close this window and find them in the list"}.</p>
+            )}
+          </div>
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>
