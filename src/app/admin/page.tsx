@@ -4,16 +4,12 @@
 import { createElement, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell,
   CalendarDays,
   Clock3,
   Car,
-  ClipboardList,
-  DollarSign,
   Edit3,
   Eye,
   ExternalLink,
-  LayoutDashboard,
   LogOut,
   Mail,
   Menu,
@@ -28,30 +24,20 @@ import {
   Images,
   KeyRound,
   Settings,
-  Package,
-  Factory,
-  UserCog,
   X,
   Activity,
   BarChart3,
-  FileText,
   Sparkles,
 } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
 import { signOutAndEndLoginSession } from "@/lib/login-session-client";
-import ServiceRecordManager from "@/components/admin/ServiceRecordManager";
-import ServiceInvoices from "@/components/admin/ServiceInvoices";
-import JobCardManager from "@/components/admin/JobCardManager";
 import MarketingAndAuditSection from "@/components/admin/MarketingAndAuditSection";
 import BusinessHoursManager from "@/components/admin/BusinessHoursManager";
 import CKLogo from "@/components/CKLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 import WebsiteSettingsSection from "@/components/admin/WebsiteSettingsSection";
 import AdminUsersSection from "@/components/admin/AdminUsersSection";
-import InventoryManager from "@/components/admin/InventoryManager";
-import SuppliersManager from "@/components/admin/SuppliersManager";
-import TechniciansManager from "@/components/admin/TechniciansManager";
 import { isProtectedOwnerEmail } from "@/lib/protected-owner";
 import SearchableVehicleSelect from "@/components/vehicles/SearchableVehicleSelect";
 import { useVehicleMasterData } from "@/lib/vehicle-master-data";
@@ -61,7 +47,6 @@ import AnalyticsSection from "@/components/admin/AnalyticsSection";
 import VisitorAnalyticsSection from "@/components/admin/VisitorAnalyticsSection";
 import CallbackRequestsSection from "@/components/admin/CallbackRequestsSection";
 import AdminNotificationBell from "@/components/admin/AdminNotificationBell";
-import ReportCenter from "@/components/admin/reports/ReportCenter";
 import ServiceIconPicker from "@/components/admin/ServiceIconPicker";
 import MediaUploadProgress from "@/components/admin/MediaUploadProgress";
 import { resolveServiceIcon } from "@/lib/service-icons";
@@ -78,13 +63,10 @@ import { formatMediaCaption } from "@/lib/media-caption";
 
 
 type Section =
-  | "dashboard"
   | "bookings"
   | "customers"
   | "vehicles"
   | "services"
-  | "records"
-  | "job-cards"
   | "marketing"
   | "business-hours"
   | "messages"
@@ -92,14 +74,10 @@ type Section =
   | "website-settings"
   | "users"
   | "vehicle-settings"
-  | "inventory"
-  | "suppliers"
-  | "technicians"
   | "login-activity"
   | "analytics"
   | "visitor-analytics"
-  | "callback-requests"
-  | "reports";
+  | "callback-requests";
 
 type Profile = {
   id: string;
@@ -289,27 +267,15 @@ const emptyServiceForm: ServiceForm = {
   active: true,
 };
 
-function monthKey(date: string | Date) {
-  const value = new Date(date);
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function formatMonth(month: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date(`${month}-01T00:00:00`));
-}
-
 export default function AdminPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
   const [activeSection, setActiveSection] = useState<Section>(() => {
-    if (typeof window === "undefined") return "dashboard";
+    if (typeof window === "undefined") return "bookings";
     const requestedSection = new URLSearchParams(window.location.search).get("section");
-    const validSections: Section[] = ["dashboard", "bookings", "customers", "vehicles", "services", "records", "job-cards", "marketing", "business-hours", "messages", "gallery", "website-settings", "users", "vehicle-settings", "inventory", "suppliers", "technicians", "analytics", "login-activity", "visitor-analytics", "callback-requests", "reports"];
-    return validSections.includes(requestedSection as Section) ? requestedSection as Section : "dashboard";
+    const validSections: Section[] = ["bookings", "customers", "vehicles", "services", "marketing", "business-hours", "messages", "gallery", "website-settings", "users", "vehicle-settings", "analytics", "login-activity", "visitor-analytics", "callback-requests"];
+    return validSections.includes(requestedSection as Section) ? requestedSection as Section : "bookings";
   });
 
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -347,11 +313,6 @@ export default function AdminPage() {
 
   const [savingService, setSavingService] =
     useState(false);
-  const [revenueModalOpen, setRevenueModalOpen] =
-    useState(false);
-  const [revenueMonth, setRevenueMonth] = useState(
-    monthKey(new Date())
-  );
   const [messageMode, setMessageMode] = useState<MessageRecipientMode>("all");
   const [messageSearch, setMessageSearch] = useState("");
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
@@ -1615,19 +1576,6 @@ export default function AdminPage() {
       )
   );
 
-  const completedBookings = bookings.filter(
-    (booking) =>
-      booking.status === "completed"
-  );
-
-  const monthlyRevenue = records
-    .filter((record) => monthKey(record.service_date) === monthKey(new Date()))
-    .reduce(
-      (total, record) =>
-        total + Number(record.total_cost || 0),
-      0
-    );
-
   const filteredBookings = bookings.filter(
     (booking) => {
       const customer = getCustomer(
@@ -1810,19 +1758,6 @@ export default function AdminPage() {
 
           <SidebarButton
             active={
-              activeSection === "dashboard"
-            }
-            icon={
-              <LayoutDashboard size={18} />
-            }
-            label="Dashboard"
-            onClick={() =>
-              changeSection("dashboard")
-            }
-          />
-
-          <SidebarButton
-            active={
               activeSection === "bookings"
             }
             icon={
@@ -1869,37 +1804,10 @@ export default function AdminPage() {
           />
 
           <SidebarButton
-            active={
-              activeSection === "records"
-            }
-            icon={
-              <ClipboardList size={18} />
-            }
-            label="Service Records"
-            onClick={() =>
-              changeSection("records")
-            }
-          />
-
-          <SidebarButton
-            active={activeSection === "job-cards"}
-            icon={<ClipboardList size={18} />}
-            label="Job Cards"
-            onClick={() => changeSection("job-cards")}
-          />
-
-          <SidebarButton
             active={activeSection === "messages"}
             icon={<MessageSquare size={18} />}
             label="Messages"
             onClick={() => changeSection("messages")}
-          />
-
-          <SidebarButton
-            active={activeSection === "inventory"}
-            icon={<Package size={18} />}
-            label="Inventory"
-            onClick={() => changeSection("inventory")}
           />
 
           <SidebarButton
@@ -1908,27 +1816,6 @@ export default function AdminPage() {
             label="Callback Requests"
             badge={callbackNewCount || undefined}
             onClick={() => changeSection("callback-requests")}
-          />
-
-          <SidebarButton
-            active={activeSection === "suppliers"}
-            icon={<Factory size={18} />}
-            label="Suppliers"
-            onClick={() => changeSection("suppliers")}
-          />
-
-          <SidebarButton
-            active={activeSection === "technicians"}
-            icon={<UserCog size={18} />}
-            label="Technicians"
-            onClick={() => changeSection("technicians")}
-          />
-
-          <SidebarButton
-            active={activeSection === "reports"}
-            icon={<FileText size={18} />}
-            label="Reports"
-            onClick={() => changeSection("reports")}
           />
 
           {adminProfile?.role === "admin" && (
@@ -2054,31 +1941,6 @@ export default function AdminPage() {
             />
           )}
 
-          {activeSection ===
-            "dashboard" && (
-            <DashboardSection
-              customers={customers}
-              vehicles={vehicles}
-              bookings={bookings}
-              records={records}
-              completedBookings={
-                completedBookings
-              }
-              monthlyRevenue={
-                monthlyRevenue
-              }
-              getCustomer={getCustomer}
-              getVehicle={getVehicle}
-              openBookings={() =>
-                changeSection("bookings")
-              }
-              onRevenueClick={() => {
-                setRevenueMonth(monthKey(new Date()));
-                setRevenueModalOpen(true);
-              }}
-            />
-          )}
-
           {activeSection === "bookings" && (
             <BookingsSection
               bookings={filteredBookings}
@@ -2154,13 +2016,6 @@ export default function AdminPage() {
             />
           )}
 
-          {activeSection === "records" && (
-  <div className="space-y-6">
-    <ServiceRecordManager />
-    <ServiceInvoices />
-  </div>
-)}
-          {activeSection === "job-cards" && <JobCardManager />}
           {activeSection === "marketing" && <MarketingAndAuditSection isAdmin={adminProfile?.role === "admin"} />}
           {activeSection === "business-hours" && adminProfile?.role === "admin" && <BusinessHoursManager />}
 
@@ -2196,20 +2051,7 @@ export default function AdminPage() {
               onDelete={deleteGalleryItem}
             />
           )}
-          {activeSection === "inventory" && <InventoryManager />}
           {activeSection === "callback-requests" && <CallbackRequestsSection onCountChange={setCallbackNewCount} />}
-          {activeSection === "suppliers" && <SuppliersManager />}
-          {activeSection === "technicians" && <TechniciansManager />}
-          {activeSection === "reports" && (
-            <ReportCenter
-              isAdmin={adminProfile?.role === "admin"}
-              profiles={profiles}
-              vehicles={vehicles}
-              bookings={bookings}
-              records={records}
-              sentMessages={sentMessages}
-            />
-          )}
           {activeSection === "website-settings" && adminProfile?.role === "admin" && (
             <WebsiteSettingsSection
               onSaved={setSuccess}
@@ -2228,20 +2070,6 @@ export default function AdminPage() {
           </p>
         </div>
       </section>
-
-      {revenueModalOpen && (
-        <RevenueBreakdownModal
-          month={revenueMonth}
-          records={records}
-          getCustomer={getCustomer}
-          getVehicle={getVehicle}
-          getBooking={(id) =>
-            bookings.find((booking) => booking.id === id)
-          }
-          onMonthChange={setRevenueMonth}
-          onClose={() => setRevenueModalOpen(false)}
-        />
-      )}
 
       {editingCustomer && (
         <CustomerEditModal
@@ -2588,225 +2416,6 @@ export default function AdminPage() {
    DASHBOARD
 ============================================================ */
 
-function DashboardSection({
-  customers,
-  vehicles,
-  bookings,
-  records,
-  completedBookings,
-  monthlyRevenue,
-  getCustomer,
-  getVehicle,
-  openBookings,
-  onRevenueClick,
-}: {
-  customers: Profile[];
-  vehicles: Vehicle[];
-  bookings: Booking[];
-  records: ServiceRecord[];
-  completedBookings: Booking[];
-  monthlyRevenue: number;
-  getCustomer: (
-    id: string
-  ) => Profile | undefined;
-  getVehicle: (
-    id: string
-  ) => Vehicle | undefined;
-  openBookings: () => void;
-  onRevenueClick: () => void;
-}) {
-  const supabase = useMemo(() => createClient(), []);
-  const [notificationSummary, setNotificationSummary] = useState({ unread: 0, today: 0 });
-  const [operationsSummary, setOperationsSummary] = useState<{ activeJobs: number; readyVehicles: number; lowStock: number; upcomingReminders: number; overdueReminders: number } | null>(null);
-  const [operationsError, setOperationsError] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    async function loadNotificationSummary() {
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      const [unreadResult, todayResult] = await Promise.all([
-        supabase.from("admin_notifications").select("id", { count: "exact", head: true }).eq("is_read", false),
-        supabase.from("admin_notifications").select("id", { count: "exact", head: true }).eq("type", "new_booking").gte("created_at", start.toISOString()),
-      ]);
-      if (active) setNotificationSummary({ unread: unreadResult.count || 0, today: todayResult.count || 0 });
-    }
-    async function loadOperationsSummary() {
-      const { data, error: summaryError } = await supabase.rpc("get_admin_workshop_summary");
-      if (!active) return;
-      if (summaryError || !data?.[0]) {
-        setOperationsError(`Workshop overview could not be loaded: ${summaryError?.message || "No summary data returned."}`);
-        return;
-      }
-      setOperationsSummary({
-        activeJobs: Number(data[0].active_jobs),
-        readyVehicles: Number(data[0].ready_vehicles),
-        lowStock: Number(data[0].low_stock_items),
-        upcomingReminders: Number(data[0].upcoming_reminders),
-        overdueReminders: Number(data[0].overdue_reminders),
-      });
-    }
-    void loadNotificationSummary();
-    void loadOperationsSummary();
-    return () => { active = false; };
-  }, [supabase]);
-
-  const activeBookings =
-    bookings.filter(
-      (booking) =>
-        ![
-          "completed",
-          "cancelled",
-        ].includes(booking.status)
-    );
-
-  return (
-    <>
-      {operationsError && <p role="alert" className="mb-4 rounded-lg border border-amber-700/50 bg-amber-950/20 px-4 py-3 text-xs text-amber-200">{operationsError}</p>}
-      <div className="mb-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-7">
-        <StatCard
-          icon={<Users />}
-          value={customers.length}
-          label="Customers"
-        />
-
-        <StatCard
-          icon={<Car />}
-          value={vehicles.length}
-          label="Vehicles"
-        />
-
-        <StatCard
-          icon={<CalendarDays />}
-          value={activeBookings.length}
-          label="Active Bookings"
-        />
-
-        <StatCard
-          icon={<ClipboardList />}
-          value={
-            completedBookings.length
-          }
-          label="Completed"
-        />
-
-        <StatCard
-          icon={<DollarSign />}
-          value={`LKR ${monthlyRevenue.toLocaleString()}`}
-          label="Monthly Revenue"
-          onClick={onRevenueClick}
-          ariaLabel="View monthly revenue breakdown"
-        />
-        <StatCard icon={<Bell />} value={notificationSummary.unread} label="Unread Notifications" />
-        <StatCard icon={<CalendarDays />} value={notificationSummary.today} label="New Bookings Today" />
-        <StatCard icon={<ClipboardList />} value={operationsSummary?.activeJobs ?? "—"} label="Active Jobs" />
-        <StatCard icon={<Car />} value={operationsSummary?.readyVehicles ?? "—"} label="Ready Vehicles" />
-        <StatCard icon={<Package />} value={operationsSummary?.lowStock ?? "—"} label="Low Stock Items" />
-        <StatCard icon={<CalendarDays />} value={operationsSummary?.upcomingReminders ?? "—"} label="Due Soon" />
-        <StatCard icon={<CalendarDays />} value={operationsSummary?.overdueReminders ?? "—"} label="Overdue Services" />
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <Panel
-          title="Recent Bookings"
-          action="View All"
-          onAction={openBookings}
-        >
-          {bookings.length === 0 ? (
-            <Empty text="No bookings found." />
-          ) : (
-            <div className="space-y-3">
-              {bookings
-                .slice(0, 6)
-                .map((booking) => {
-                  const customer =
-                    getCustomer(
-                      booking.user_id
-                    );
-
-                  const vehicle =
-                    getVehicle(
-                      booking.vehicle_id
-                    );
-
-                  return (
-                    <div
-                      key={booking.id}
-                      className="rounded-xl border border-white/10 bg-black/30 p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-black text-red-500">
-                            {
-                              booking.booking_reference
-                            }
-                          </p>
-
-                          <p className="mt-1 font-bold">
-                            {customer?.full_name ||
-                              "Customer"}
-                          </p>
-
-                          <p className="mt-1 text-xs text-gray-600">
-                            {vehicle
-                              ? `${vehicle.registration_number} • ${vehicle.brand} ${vehicle.model}`
-                              : "Vehicle"}
-                          </p>
-                        </div>
-
-                        <StatusBadge
-                          status={
-                            booking.status
-                          }
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </Panel>
-
-        <Panel title="System Overview">
-          <div className="space-y-4">
-            <OverviewRow
-              label="Total Services"
-              value={records.length}
-            />
-
-            <OverviewRow
-              label="Pending Bookings"
-              value={
-                bookings.filter(
-                  (item) =>
-                    item.status ===
-                    "pending"
-                ).length
-              }
-            />
-
-            <OverviewRow
-              label="Completed Records"
-              value={records.length}
-            />
-
-            <OverviewRow
-              label="Active Customers"
-              value={
-                customers.filter(
-                  (item) =>
-                    item.status ===
-                    "active"
-                ).length
-              }
-            />
-          </div>
-        </Panel>
-      </div>
-    </>
-  );
-}
-
 function MessagesSection({
   mode,
   setMode,
@@ -3080,176 +2689,6 @@ function MessagesSection({
           </div>
         )}
       </Panel>
-    </div>
-  );
-}
-
-function RevenueBreakdownModal({
-  month,
-  records,
-  getCustomer,
-  getVehicle,
-  getBooking,
-  onMonthChange,
-  onClose,
-}: {
-  month: string;
-  records: ServiceRecord[];
-  getCustomer: (id: string) => Profile | undefined;
-  getVehicle: (id: string) => Vehicle | undefined;
-  getBooking: (id: string | null) => Booking | undefined;
-  onMonthChange: (month: string) => void;
-  onClose: () => void;
-}) {
-  const monthRecords = records.filter(
-    (record) => monthKey(record.service_date) === month
-  );
-  const total = monthRecords.reduce(
-    (sum, record) => sum + Number(record.total_cost || 0),
-    0
-  );
-
-  return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="revenue-breakdown-title"
-        className="revenue-modal max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl"
-      >
-        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 md:px-7">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-600">
-              Revenue detail
-            </p>
-            <h2 id="revenue-breakdown-title" className="mt-1 text-xl font-black">
-              Monthly Revenue Breakdown
-            </h2>
-          </div>
-          <div className="flex items-center gap-3">
-            <label className="sr-only" htmlFor="revenue-month">
-              Select revenue month
-            </label>
-            <input
-              id="revenue-month"
-              type="month"
-              value={month}
-              onChange={(event) => onMonthChange(event.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
-            />
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close revenue breakdown"
-              className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:border-red-200 hover:text-red-600"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 md:p-7">
-          <div className="rounded-xl border border-red-100 bg-red-50 p-5">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-600">
-              {formatMonth(month)}
-            </p>
-            <p className="mt-3 text-sm font-semibold text-slate-600">
-              Total Monthly Revenue
-            </p>
-            <p className="mt-1 text-3xl font-black text-slate-900">
-              LKR {total.toLocaleString()}
-            </p>
-            <p className="mt-2 text-xs text-slate-500">
-              Sum of the <code>total_cost</code> value from each service record
-              dated in this month.
-            </p>
-          </div>
-
-          {monthRecords.length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-500">
-              No completed service revenue found for this month.
-            </div>
-          ) : (
-            <div className="mt-6 space-y-4">
-              {monthRecords.map((record) => {
-                const customer = getCustomer(record.user_id);
-                const vehicle = getVehicle(record.vehicle_id);
-                const booking = getBooking(record.booking_id);
-
-                return (
-                  <article
-                    key={record.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-                      <div>
-                        <p className="text-sm font-black text-red-600">
-                          CKI-{record.service_date.replaceAll("-", "")}-
-                          {record.id.slice(0, 6).toUpperCase()}
-                        </p>
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {customer?.full_name || "Customer"} ·{" "}
-                          {vehicle
-                            ? `${vehicle.registration_number} · ${vehicle.brand} ${vehicle.model}`
-                            : "Vehicle"}
-                        </p>
-                      </div>
-                      <div className="text-right text-xs text-slate-500">
-                        <p>{record.service_date}</p>
-                        <p className="mt-1">
-                          {booking?.booking_reference || "No booking reference"}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 grid gap-4 lg:grid-cols-[1fr_auto]">
-                      <div className="text-sm text-slate-600">
-                        <p className="mb-2 font-bold text-slate-900">
-                          {record.services_performed}
-                        </p>
-                        <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                          <RevenueLine label="Labour Cost" value={record.labour_cost} />
-                          <RevenueLine label="Parts Cost" value={record.parts_cost} />
-                          <RevenueLine label="Additional Cost" value={record.additional_cost} />
-                          <RevenueLine label="Discount" value={-Number(record.discount || 0)} negative />
-                        </div>
-                      </div>
-                      <div className="border-t border-slate-200 pt-3 text-left lg:min-w-[180px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0 lg:text-right">
-                        <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Invoice Total
-                        </p>
-                        <p className="mt-1 text-xl font-black text-red-600">
-                          LKR {Number(record.total_cost || 0).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RevenueLine({
-  label,
-  value,
-  negative = false,
-}: {
-  label: string;
-  value: number;
-  negative?: boolean;
-}) {
-  return (
-    <div className="flex justify-between gap-4">
-      <span>{label}</span>
-      <span className={negative ? "font-semibold text-red-600" : "font-semibold text-slate-900"}>
-        {negative ? "-LKR " : "LKR "}
-        {Math.abs(value).toLocaleString()}
-      </span>
     </div>
   );
 }
@@ -4455,59 +3894,6 @@ function SidebarButton({
   );
 }
 
-function StatCard({
-  icon,
-  value,
-  label,
-  onClick,
-  ariaLabel,
-}: {
-  icon: ReactNode;
-  value: string | number;
-  label: string;
-  onClick?: () => void;
-  ariaLabel?: string;
-}) {
-  const content = (
-    <>
-      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-950/40 text-red-500">
-        {icon}
-      </div>
-
-      <p className="text-2xl font-black">
-        {value}
-      </p>
-
-      <p className="mt-1 text-xs font-semibold text-gray-600">
-        {label}
-      </p>
-      {onClick && (
-        <span className="mt-3 inline-flex text-[10px] font-bold text-red-500">
-          View breakdown →
-        </span>
-      )}
-    </>
-  );
-
-  const className =
-    "w-full rounded-2xl border border-white/10 bg-[#111] p-5 text-left transition";
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={ariaLabel}
-        className={`${className} cursor-pointer hover:-translate-y-0.5 hover:border-red-500/50 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-red-500/60`}
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return <div className={className}>{content}</div>;
-}
-
 function Panel({
   title,
   children,
@@ -4573,27 +3959,6 @@ function SearchInput({
   );
 }
 
-function StatusBadge({
-  status,
-}: {
-  status: string;
-}) {
-  const normalizedStatus = status.toLowerCase();
-  const statusClass = normalizedStatus === "pending"
-    ? "admin-status-pending"
-    : ["active", "approved", "confirmed", "completed", "available"].includes(normalizedStatus)
-      ? "admin-status-active"
-      : ["inactive", "disabled", "cancelled", "hidden", "unavailable"].includes(normalizedStatus)
-        ? "admin-status-inactive"
-        : "admin-status-info";
-
-  return (
-    <span className={`admin-status-badge rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${statusClass}`}>
-      {formatStatus(status)}
-    </span>
-  );
-}
-
 function StatusPill({
   active,
   text,
@@ -4630,26 +3995,6 @@ function SmallStat({
       <p className="mt-1 text-[9px] uppercase text-gray-700">
         {label}
       </p>
-    </div>
-  );
-}
-
-function OverviewRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="flex items-center justify-between border-b border-white/10 py-3 last:border-0">
-      <span className="text-xs text-gray-500">
-        {label}
-      </span>
-
-      <span className="font-black">
-        {value}
-      </span>
     </div>
   );
 }
@@ -4744,12 +4089,6 @@ function sectionTitle(
     case "gallery":
       return "Gallery Management";
 
-    case "records":
-      return "Service Records";
-
-    case "job-cards":
-      return "Job Cards";
-
     case "marketing":
       return "Reviews & Offers";
 
@@ -4773,8 +4112,6 @@ function sectionTitle(
       return "Callback Requests";
     case "login-activity":
       return "Login Activity";
-    case "reports":
-      return "Report Center";
 
     default:
       return "Admin Dashboard";

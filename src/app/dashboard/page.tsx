@@ -9,14 +9,12 @@ import {
   CalendarDays,
   Car,
   ClipboardList,
-  History,
   Home,
   LogOut,
   Menu,
   MessageSquare,
   Paperclip,
   User,
-  Wrench,
   X,
 } from "lucide-react";
 
@@ -24,8 +22,6 @@ import { createClient } from "@/lib/supabase/client";
 import { signOutAndEndLoginSession } from "@/lib/login-session-client";
 import VehiclesManager from "@/components/dashboard/VehiclesManager";
 import BookingManager from "@/components/dashboard/BookingManager";
-import ServiceHistoryManager from "@/components/dashboard/ServiceHistoryManager";
-import JobCardProgress from "@/components/dashboard/JobCardProgress";
 import ServiceReviewForm from "@/components/dashboard/ServiceReviewForm";
 import NotificationBell from "@/components/dashboard/NotificationBell";
 import CKLogo from "@/components/CKLogo";
@@ -64,17 +60,6 @@ type Booking = {
   service_name_snapshot: string | null;
 };
 
-type ServiceRecord = {
-  id: string;
-  vehicle_id: string;
-  service_date: string;
-  services_performed: string;
-  mileage: number | null;
-  total_cost: number;
-  next_service_date: string | null;
-  next_service_mileage: number | null;
-};
-
 type Notification = {
   id: string;
   title: string;
@@ -106,7 +91,6 @@ type Section =
   | "dashboard"
   | "vehicles"
   | "bookings"
-  | "history"
   | "notifications"
   | "messages"
   | "profile";
@@ -124,7 +108,6 @@ export default function DashboardPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [history, setHistory] = useState<ServiceRecord[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [messages, setMessages] = useState<CustomerMessage[]>([]);
   const [messageError, setMessageError] = useState("");
@@ -151,7 +134,7 @@ export default function DashboardPage() {
   useEffect(() => {
     async function loadDashboard() {
       const requestedSection = new URLSearchParams(window.location.search).get("section");
-      if (requestedSection && ["dashboard", "vehicles", "bookings", "history", "notifications", "messages", "profile"].includes(requestedSection)) {
+      if (requestedSection && ["dashboard", "vehicles", "bookings", "notifications", "messages", "profile"].includes(requestedSection)) {
         setActiveSection(requestedSection as Section);
       }
       const requestedServiceId = new URLSearchParams(window.location.search).get("serviceId");
@@ -169,7 +152,6 @@ export default function DashboardPage() {
         profileResult,
         vehicleResult,
         bookingResult,
-        historyResult,
         notificationResult,
         messageResult,
       ] = await Promise.all([
@@ -194,14 +176,6 @@ export default function DashboardPage() {
           )
           .eq("user_id", user.id)
           .order("created_at", { ascending: false }),
-
-        supabase
-          .from("service_records")
-          .select(
-            "id, vehicle_id, service_date, services_performed, mileage, total_cost, next_service_date, next_service_mileage"
-          )
-          .eq("user_id", user.id)
-          .order("service_date", { ascending: false }),
 
         supabase
           .from("notifications")
@@ -256,10 +230,6 @@ export default function DashboardPage() {
         setBookings(bookingResult.data as Booking[]);
       }
 
-      if (historyResult.data) {
-        setHistory(historyResult.data as ServiceRecord[]);
-      }
-
       if (notificationResult.data) {
         setNotifications(
           notificationResult.data as Notification[]
@@ -269,7 +239,6 @@ export default function DashboardPage() {
       const failedSections = [
         vehicleResult.error && "vehicles",
         bookingResult.error && "bookings",
-        historyResult.error && "service history",
         notificationResult.error && "notifications",
       ].filter(Boolean);
       setDataError(
@@ -492,13 +461,6 @@ export default function DashboardPage() {
           />
 
           <SidebarButton
-            active={activeSection === "history"}
-            icon={<History size={18} />}
-            label="Service History"
-            onClick={() => openSection("history")}
-          />
-
-          <SidebarButton
             active={activeSection === "notifications"}
             icon={<Bell size={18} />}
             label="Notifications"
@@ -570,7 +532,6 @@ export default function DashboardPage() {
             <DashboardHome
               vehicles={vehicles}
               bookings={bookings}
-              history={history}
               notifications={notifications}
               openSection={openSection}
             />
@@ -587,10 +548,6 @@ export default function DashboardPage() {
               preselectServiceId={preselectServiceId}
             />
           )}
-
-          {activeSection === "history" && (
-  <ServiceHistoryManager />
-)}
 
           {activeSection === "notifications" && (
             <NotificationsSection
@@ -662,13 +619,11 @@ function SidebarButton({
 function DashboardHome({
   vehicles,
   bookings,
-  history,
   notifications,
   openSection,
 }: {
   vehicles: Vehicle[];
   bookings: Booking[];
-  history: ServiceRecord[];
   notifications: Notification[];
   openSection: (section: Section) => void;
 }) {
@@ -682,16 +637,9 @@ function DashboardHome({
     (item) => !item.is_read
   ).length;
 
-  const nextServiceRecord = history
-    .filter((record) => record.next_service_date || record.next_service_mileage !== null)
-    .sort((left, right) => (left.next_service_date || "9999-12-31").localeCompare(right.next_service_date || "9999-12-31"))[0];
-  const nextServiceVehicle = nextServiceRecord && vehicles.find((vehicle) => vehicle.id === nextServiceRecord.vehicle_id);
-  const dateDue = Boolean(nextServiceRecord?.next_service_date && nextServiceRecord.next_service_date <= new Date().toISOString().slice(0, 10));
-  const mileageDue = Boolean(nextServiceRecord?.next_service_mileage !== null && nextServiceRecord?.next_service_mileage !== undefined && nextServiceVehicle?.mileage !== null && nextServiceVehicle?.mileage !== undefined && nextServiceVehicle.mileage >= nextServiceRecord.next_service_mileage);
-
   return (
     <>
-      <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-8 grid gap-5 sm:grid-cols-3">
         <StatCard
           icon={<Car />}
           title="My Vehicles"
@@ -705,31 +653,15 @@ function DashboardHome({
         />
 
         <StatCard
-          icon={<Wrench />}
-          title="Completed Services"
-          value={history.length}
-        />
-
-        <StatCard
           icon={<Bell />}
           title="Unread Notifications"
           value={unread}
         />
       </div>
 
-      <JobCardProgress />
       <ServiceReviewForm />
 
-      {nextServiceRecord && (
-        <section className="mb-8 rounded-2xl border border-[#1688ff]/20 bg-[#0d1420] p-5 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#63b4ff]">Vehicle care reminder</p><h2 className="mt-1 text-lg font-black">Next Service Due</h2><p className="mt-2 text-xs text-gray-400">{nextServiceVehicle?.registration_number || "Your vehicle"} · {nextServiceRecord.services_performed}</p>{nextServiceRecord.next_service_date && <p className="mt-1 text-xs text-gray-500">Recommended by {new Date(`${nextServiceRecord.next_service_date}T00:00:00`).toLocaleDateString()}</p>}{nextServiceRecord.next_service_mileage !== null && <p className="mt-1 text-xs text-gray-500">Recommended at {nextServiceRecord.next_service_mileage.toLocaleString()} km</p>}</div>
-            <span className={`rounded-full px-3 py-1 text-[10px] font-bold ${dateDue || mileageDue ? "bg-amber-950/60 text-amber-300" : "bg-[#102741] text-[#8bc9ff]"}`}>{dateDue || mileageDue ? "Due" : "Upcoming"}</span>
-          </div>
-        </section>
-      )}
-
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6">
         <Panel
           title="Upcoming / Active Bookings"
           action="View All"
@@ -757,38 +689,6 @@ function DashboardHome({
                     {booking.booking_reference} •{" "}
                     {booking.booking_date}
                   </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Panel>
-
-        <Panel
-          title="Recent Service History"
-          action="View History"
-          onAction={() => openSection("history")}
-        >
-          {history.length === 0 ? (
-            <EmptyState text="No completed service records yet." />
-          ) : (
-            <div className="space-y-3">
-              {history.slice(0, 4).map((record) => (
-                <div
-                  key={record.id}
-                  className="rounded-xl border border-white/10 bg-black/30 p-4"
-                >
-                  <div className="font-bold">
-                    {record.services_performed}
-                  </div>
-
-                  <div className="mt-2 flex justify-between text-xs text-gray-500">
-                    <span>{record.service_date}</span>
-
-                    <span>
-                      LKR{" "}
-                      {Number(record.total_cost || 0).toLocaleString()}
-                    </span>
-                  </div>
                 </div>
               ))}
             </div>
