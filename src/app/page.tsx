@@ -4,6 +4,7 @@
 import Link from "next/link";
 import ChristmasSnow from "@/components/ChristmasSnow";
 import PromoPopup from "@/components/PromoPopup";
+import { isExternalLink, parsePromoButtons } from "@/lib/promotion-buttons";
 import { createElement, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -368,7 +369,7 @@ export default function Home() {
         <section className="border-y border-[#223147] bg-[#0a1019]">
           <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
             <div className="mb-8 max-w-2xl"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#63b4ff]">Limited-time offers</p><h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">Current CK Motors promotions</h2></div>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="max-h-80 w-full bg-black/30 object-contain" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3>{promotion.description && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-400">{promotion.description}</p>}{promotion.cta_text && <a href={promotion.cta_url || "#contact"} target={promotion.cta_url?.startsWith("http") ? "_blank" : undefined} rel={promotion.cta_url?.startsWith("http") ? "noopener noreferrer" : undefined} className="mt-5 inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{promotion.cta_text}</a>}</div></article>)}</div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="max-h-80 w-full bg-black/30 object-contain" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3>{promotion.description && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-400">{promotion.description}</p>}{parsePromoButtons(promotion.cta_text, promotion.cta_url).length > 0 && <div className="mt-5 flex flex-wrap gap-2">{parsePromoButtons(promotion.cta_text, promotion.cta_url).map((button, index) => <a key={`${button.url}-${index}`} href={button.url} target={isExternalLink(button.url) ? "_blank" : undefined} rel={isExternalLink(button.url) ? "noopener noreferrer" : undefined} className="inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{button.text}</a>)}</div>}</div></article>)}</div>
           </div>
         </section>
       )}

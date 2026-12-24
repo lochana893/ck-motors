@@ -4,6 +4,7 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Eye, EyeOff, ImagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { MAX_PROMO_BUTTONS, PROMO_BUTTON_HEX, PROMO_BUTTON_STYLES, parsePromoButtons, serializePromoButtons, type PromoButtonStyle } from "@/lib/promotion-buttons";
 
 type Promotion = {
   id: string;
@@ -42,8 +43,6 @@ const blankPromotion = {
   image_url: "",
   start_date: "",
   end_date: "",
-  cta_text: "Book a service",
-  cta_url: "/register",
 };
 
 const PROMO_IMAGE_BUCKET = "gallery-media";
@@ -52,13 +51,26 @@ const PROMO_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 // Ready-made button actions for popup ads; "custom" lets staff type any link.
 const BUTTON_ACTIONS = [
-  { value: "/register", label: "Open booking page" },
-  { value: "tel:0772723940", label: "Call 077 272 3940" },
-  { value: "https://wa.me/94772723940", label: "WhatsApp 077 272 3940" },
-  { value: "/#services", label: "Go to Services section" },
-  { value: "/#gallery", label: "Go to Gallery section" },
-  { value: "/#contact", label: "Go to Contact section" },
+  { value: "/register", label: "Open booking page", text: "Book now" },
+  { value: "tel:0772723940", label: "Call 077 272 3940", text: "Call now" },
+  { value: "https://wa.me/94772723940", label: "WhatsApp 077 272 3940", text: "WhatsApp us" },
+  { value: "/#services", label: "Go to Services section", text: "Our services" },
+  { value: "/#gallery", label: "Go to Gallery section", text: "View gallery" },
+  { value: "/#contact", label: "Go to Contact section", text: "Contact us" },
 ] as const;
+
+type EditableButton = {
+  action: string;
+  text: string;
+  url: string;
+  style: PromoButtonStyle;
+};
+
+function defaultButton(index: number): EditableButton {
+  const preset = BUTTON_ACTIONS[Math.min(index, BUTTON_ACTIONS.length - 1)];
+  const styles: PromoButtonStyle[] = ["red", "green", "dark"];
+  return { action: preset.value, text: preset.text, url: preset.value, style: styles[index] || "red" };
+}
 
 function localDateString(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -72,8 +84,7 @@ function newPromotionForm() {
   return { ...blankPromotion, start_date: localDateString(today), end_date: localDateString(inAWeek) };
 }
 
-function buttonActionFor(url: string, text: string) {
-  if (!text.trim()) return "none";
+function buttonActionFor(url: string) {
   return BUTTON_ACTIONS.some((action) => action.value === url) ? url : "custom";
 }
 
@@ -103,7 +114,7 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [customers, setCustomers] = useState<Record<string, string>>({});
   const [form, setForm] = useState(blankPromotion);
-  const [buttonAction, setButtonAction] = useState<string>("/register");
+  const [buttons, setButtons] = useState<EditableButton[]>([defaultButton(0)]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -145,10 +156,8 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       image_url: item.image_url || "",
       start_date: item.start_date,
       end_date: item.end_date,
-      cta_text: item.cta_text,
-      cta_url: item.cta_url || "",
     });
-    setButtonAction(buttonActionFor(item.cta_url || "", item.cta_text));
+    setButtons(parsePromoButtons(item.cta_text, item.cta_url).map((button) => ({ ...button, action: buttonActionFor(button.url) })));
     setShowForm(true);
   }
 
@@ -180,18 +189,26 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
     setForm((current) => ({ ...current, image_url: publicUrl }));
   }
 
-  function chooseButtonAction(value: string) {
-    setButtonAction(value);
-    if (value === "none") {
-      setForm((current) => ({ ...current, cta_text: "", cta_url: "" }));
-      return;
-    }
+  function updateButton(index: number, changes: Partial<EditableButton>) {
+    setButtons((current) => current.map((button, position) => (position === index ? { ...button, ...changes } : button)));
+  }
+
+  function chooseButtonAction(index: number, value: string) {
     const preset = BUTTON_ACTIONS.find((action) => action.value === value);
-    setForm((current) => ({
-      ...current,
-      cta_text: current.cta_text.trim() ? current.cta_text : preset?.label.startsWith("Call") ? "Call now" : "Book a service",
-      cta_url: preset ? preset.value : current.cta_url && buttonActionFor(current.cta_url, "x") === "custom" ? current.cta_url : "",
+    setButtons((current) => current.map((button, position) => {
+      if (position !== index) return button;
+      if (!preset) return { ...button, action: "custom", url: buttonActionFor(button.url) === "custom" ? button.url : "" };
+      const usingPresetText = !button.text.trim() || BUTTON_ACTIONS.some((action) => action.text === button.text);
+      return { ...button, action: value, url: preset.value, text: usingPresetText ? preset.text : button.text };
     }));
+  }
+
+  function addButton() {
+    setButtons((current) => (current.length >= MAX_PROMO_BUTTONS ? current : [...current, defaultButton(current.length)]));
+  }
+
+  function removeButton(index: number) {
+    setButtons((current) => current.filter((_, position) => position !== index));
   }
 
   async function savePromotion(event: FormEvent<HTMLFormElement>) {
@@ -202,13 +219,15 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       setError("The ad image link must use http or https.");
       return;
     }
-    if (buttonAction !== "none" && (!form.cta_text.trim() || !form.cta_url.trim())) {
-      setError("Enter the button text and choose where the button goes, or pick \"No button\".");
-      return;
-    }
-    if (!validButtonLink(form.cta_url.trim())) {
-      setError("Button link must start with https://, tel:, mailto:, / or #.");
-      return;
+    for (const [index, button] of buttons.entries()) {
+      if (!button.text.trim() || !button.url.trim()) {
+        setError(`Button ${index + 1}: enter the button text and where it goes, or remove the button.`);
+        return;
+      }
+      if (!validButtonLink(button.url.trim())) {
+        setError(`Button ${index + 1}: the link must start with https://, tel:, mailto:, / or #.`);
+        return;
+      }
     }
     if (!form.start_date || !form.end_date || form.end_date < form.start_date) {
       setError("Enter a valid promotion date range.");
@@ -226,8 +245,7 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       image_url: form.image_url.trim() || null,
       start_date: form.start_date,
       end_date: form.end_date,
-      cta_text: buttonAction === "none" ? "" : form.cta_text.trim(),
-      cta_url: buttonAction === "none" ? null : form.cta_url.trim() || null,
+      ...serializePromoButtons(buttons.map(({ text, url, style }) => ({ text, url, style }))),
       created_by: authData.user.id,
     };
     const result = editing
@@ -291,7 +309,7 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 px-4 py-3 text-xs text-red-300">{error}</p>}
       {notice && <p role="status" className="admin-alert admin-alert--success rounded-lg border px-4 py-3 text-xs font-semibold">{notice}</p>}
       <div className="rounded-2xl border border-white/10 bg-[#111] p-5 md:p-7">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-black">Popup Ads & Offers</h3><p className="mt-1 text-xs text-gray-500">The newest active ad pops up when someone opens the homepage (once per visit). Only active ads within their dates are shown.</p></div><button type="button" onClick={() => { setEditing(null); setForm(newPromotionForm()); setButtonAction("/register"); setShowForm((open) => !open); }} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-3 text-xs font-bold"><Plus size={15} /> New Ad</button></div>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-black">Popup Ads & Offers</h3><p className="mt-1 text-xs text-gray-500">The newest active ad pops up when someone opens the homepage (once per visit). Only active ads within their dates are shown.</p></div><button type="button" onClick={() => { setEditing(null); setForm(newPromotionForm()); setButtons([defaultButton(0)]); setShowForm((open) => !open); }} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-3 text-xs font-bold"><Plus size={15} /> New Ad</button></div>
         {showForm && <form onSubmit={savePromotion} className="mb-5 grid gap-3 rounded-xl border border-white/10 bg-black/20 p-4 sm:grid-cols-2">
           <label className="text-xs font-bold text-gray-400">Title<input required maxLength={150} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <div className="text-xs font-bold text-gray-400">Ad image / poster
@@ -308,16 +326,40 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
           <label className="text-xs font-bold text-gray-400 sm:col-span-2">Description (optional)<textarea rows={2} maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <label className="text-xs font-bold text-gray-400">Start date<input required type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <label className="text-xs font-bold text-gray-400">End date<input required type="date" value={form.end_date} onChange={(event) => setForm({ ...form, end_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <label className="text-xs font-bold text-gray-400">Button action<select value={buttonAction} onChange={(event) => chooseButtonAction(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white">
-            {BUTTON_ACTIONS.map((action) => <option key={action.value} value={action.value}>{action.label}</option>)}
-            <option value="custom">Custom link...</option>
-            <option value="none">No button</option>
-          </select></label>
-          {buttonAction !== "none" && <label className="text-xs font-bold text-gray-400">Button text<input required maxLength={40} value={form.cta_text} placeholder="e.g. Book now" onChange={(event) => setForm({ ...form, cta_text: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>}
-          {buttonAction === "custom" && <label className="text-xs font-bold text-gray-400 sm:col-span-2">Custom button link<input required value={form.cta_url} placeholder="https://... or tel:07... or /register" onChange={(event) => setForm({ ...form, cta_url: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>}
+          <div className="sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-gray-400">Buttons <span className="font-normal text-gray-500">(up to {MAX_PROMO_BUTTONS}, shown next to Close)</span></p>
+              {buttons.length < MAX_PROMO_BUTTONS && <button type="button" onClick={addButton} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-[10px] font-bold text-white hover:bg-white/5"><Plus size={12} /> Add button</button>}
+            </div>
+            {buttons.length === 0 && <p className="mt-2 rounded-lg border border-dashed border-white/10 px-3 py-3 text-xs text-gray-500">No buttons. The ad will only have a Close button.</p>}
+            <div className="mt-2 space-y-3">
+              {buttons.map((button, index) => (
+                <div key={index} className="rounded-lg border border-white/10 bg-black/30 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Button {index + 1}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md px-3 py-1 text-[11px] font-bold" style={{ backgroundColor: PROMO_BUTTON_HEX[button.style], color: "#ffffff" }}>{button.text.trim() || "Preview"}</span>
+                      <button type="button" onClick={() => removeButton(index)} aria-label={`Remove button ${index + 1}`} className="rounded-lg border border-red-900/50 p-1.5 text-red-300"><Trash2 size={12} /></button>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="text-[11px] font-bold text-gray-400">Button text<input required maxLength={40} value={button.text} placeholder="e.g. Book now" onChange={(event) => updateButton(index, { text: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
+                    <label className="text-[11px] font-bold text-gray-400">Goes to<select value={button.action} onChange={(event) => chooseButtonAction(index, event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white">
+                      {BUTTON_ACTIONS.map((action) => <option key={action.value} value={action.value}>{action.label}</option>)}
+                      <option value="custom">Custom link...</option>
+                    </select></label>
+                    <label className="text-[11px] font-bold text-gray-400">Colour<select value={button.style} onChange={(event) => updateButton(index, { style: event.target.value as PromoButtonStyle })} className="mt-1 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white">
+                      {PROMO_BUTTON_STYLES.map((style) => <option key={style.value} value={style.value}>{style.label}</option>)}
+                    </select></label>
+                    {button.action === "custom" && <label className="text-[11px] font-bold text-gray-400 sm:col-span-3">Custom link<input required value={button.url} placeholder="https://... or tel:07... or /register" onChange={(event) => updateButton(index, { url: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
           <div className="flex gap-2 sm:col-span-2"><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-2 text-xs font-bold disabled:opacity-50">{saving ? "Saving..." : <><Save size={14} /> Save Ad</>}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold">Cancel</button></div>
         </form>}
-        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No ads created yet.</p> : <div className="grid gap-3 md:grid-cols-2">{promotions.map((item) => <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-400">{item.description}</p></div><span className={`admin-status-badge rounded-full border px-2 py-1 text-[9px] ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>{item.image_url && <img src={item.image_url} alt="" className="mt-3 max-h-28 rounded-lg border border-white/10 object-contain" />}<p className="mt-3 text-[10px] text-gray-500">{item.start_date} – {item.end_date}{item.cta_text ? ` · Button: ${item.cta_text}` : " · No button"}</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">Edit</button><button type="button" onClick={() => void togglePromotion(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">{item.is_active ? "Deactivate" : "Activate"}</button><button type="button" onClick={() => void deletePromotion(item)} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300"><Trash2 size={13} /></button></div></article>)}</div>}
+        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No ads created yet.</p> : <div className="grid gap-3 md:grid-cols-2">{promotions.map((item) => <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-400">{item.description}</p></div><span className={`admin-status-badge rounded-full border px-2 py-1 text-[9px] ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>{item.image_url && <img src={item.image_url} alt="" className="mt-3 max-h-28 rounded-lg border border-white/10 object-contain" />}<p className="mt-3 text-[10px] text-gray-500">{item.start_date} – {item.end_date}{(() => { const list = parsePromoButtons(item.cta_text, item.cta_url); return list.length ? ` · Buttons: ${list.map((button) => button.text).join(", ")}` : " · No buttons"; })()}</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">Edit</button><button type="button" onClick={() => void togglePromotion(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">{item.is_active ? "Deactivate" : "Activate"}</button><button type="button" onClick={() => void deletePromotion(item)} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300"><Trash2 size={13} /></button></div></article>)}</div>}
       </div>
       <div className="rounded-2xl border border-white/10 bg-[#111] p-5 md:p-7">
         <h3 className="font-black">Customer Reviews</h3><p className="mt-1 text-xs text-gray-500">Only approved reviews are shown publicly.</p>
