@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Megaphone, X } from "lucide-react";
+import { PROMO_BUTTON_CLASSES, isExternalLink, parsePromoButtons } from "@/lib/promotion-buttons";
 
 /**
  * Homepage popup ad. Shows the newest active promotion created in
@@ -18,10 +19,6 @@ export type PopupPromotion = {
   cta_url: string | null;
   created_at?: string | null;
 };
-
-function isExternal(url: string) {
-  return /^https?:\/\//i.test(url);
-}
 
 export default function PromoPopup({ promotions }: { promotions: PopupPromotion[] }) {
   const [ad, setAd] = useState<PopupPromotion | null>(null);
@@ -68,9 +65,7 @@ export default function PromoPopup({ promotions }: { promotions: PopupPromotion[
 
   if (!ad) return null;
 
-  const buttonText = ad.cta_text?.trim();
-  const buttonUrl = ad.cta_url?.trim() || "/register";
-  const external = isExternal(buttonUrl);
+  const buttons = parsePromoButtons(ad.cta_text, ad.cta_url);
 
   return (
     <div
@@ -116,25 +111,29 @@ export default function PromoPopup({ promotions }: { promotions: PopupPromotion[
           )}
         </div>
 
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:justify-end sm:px-5">
+        <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 sm:flex-row sm:flex-wrap sm:justify-end sm:px-5">
           <button
             type="button"
             onClick={close}
-            className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100"
+            className="order-last rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-100 sm:order-first"
           >
             Close
           </button>
-          {buttonText && (
-            <a
-              href={buttonUrl}
-              onClick={() => { if (!external) close(); }}
-              target={external ? "_blank" : undefined}
-              rel={external ? "noopener noreferrer" : undefined}
-              className="inline-flex items-center justify-center rounded-lg bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700"
-            >
-              {buttonText}
-            </a>
-          )}
+          {buttons.map((button, index) => {
+            const external = isExternalLink(button.url);
+            return (
+              <a
+                key={`${button.url}-${index}`}
+                href={button.url}
+                onClick={() => { if (!external) close(); }}
+                target={external ? "_blank" : undefined}
+                rel={external ? "noopener noreferrer" : undefined}
+                className={`inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-bold shadow-sm transition ${PROMO_BUTTON_CLASSES[button.style]}`}
+              >
+                {button.text}
+              </a>
+            );
+          })}
         </div>
       </div>
     </div>
