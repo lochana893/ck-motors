@@ -1752,7 +1752,7 @@ export default function AdminPage() {
           <SidebarButton
             active={activeSection === "marketing"}
             icon={<Sparkles size={18} />}
-            label="Reviews & Offers"
+            label="Ads & Reviews"
             onClick={() => changeSection("marketing")}
           />
 
@@ -4090,7 +4090,7 @@ function sectionTitle(
       return "Gallery Management";
 
     case "marketing":
-      return "Reviews & Offers";
+      return "Ads & Reviews";
 
     case "business-hours":
       return "Business Hours";
