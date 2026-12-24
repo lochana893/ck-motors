@@ -166,7 +166,8 @@ type Service = {
   category: string | null;
   description: string | null;
   price_from: number | null;
-  estimated_duration_minutes: number | null;  workload_weight: number;
+  estimated_duration_minutes: number | null;
+  workload_weight: number;
   requires_confirmation: boolean;
 
   icon_name: string | null;
@@ -243,7 +244,8 @@ type ServiceForm = {
   category: string;
   description: string;
   price_from: string;
-  estimated_duration_minutes: string;  workload_weight: number;
+  estimated_duration_minutes: string;
+  workload_weight: number;
   requires_confirmation: boolean;
 
   icon_name: string | null;
@@ -258,7 +260,8 @@ const emptyServiceForm: ServiceForm = {
   category: "",
   description: "",
   price_from: "",
-  estimated_duration_minutes: "",  workload_weight: 1,
+  estimated_duration_minutes: "",
+  workload_weight: 1,
   requires_confirmation: false,
 
   icon_name: "Wrench",
@@ -3830,7 +3833,7 @@ function GalleryModal({ item, onClose, onSubmit }: { item: GalleryItem | null; o
             />
           )}
           <label className="gallery-modal-label block text-xs font-bold">Title<input name="title" defaultValue={item?.title || ""} className="gallery-modal-control mt-2 rounded-lg px-4 py-3 text-sm" /></label>
-          <label className="gallery-modal-label block text-xs font-bold">Caption<textarea name="caption" defaultValue={item?.caption || ""} rows={3} className="gallery-modal-control mt-2 rounded-lg px-4 py-3 text-sm" /></label>
+          <label className="gallery-modal-label block text-xs font-bold">Caption<textarea name="caption" defaultValue={item?.caption || ""} rows={12} className="gallery-modal-control mt-2 resize-y rounded-lg px-4 py-3 text-sm font-normal leading-6" /></label>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="gallery-modal-label block text-xs font-bold">Display Order<input name="display_order" type="number" defaultValue={item?.display_order || 0} className="gallery-modal-control mt-2 rounded-lg px-4 py-3 text-sm" /></label>
             <label htmlFor="gallery-media-active" className="gallery-modal-label flex cursor-pointer items-center gap-2 pt-6 text-xs font-bold"><input id="gallery-media-active" name="is_active" type="checkbox" defaultChecked={item?.is_active ?? true} className="gallery-modal-checkbox h-4 w-4 rounded border-[#94a3b8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1688ff]" /> Active</label>

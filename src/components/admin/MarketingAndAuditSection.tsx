@@ -336,7 +336,7 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
             {form.image_url && <img src={form.image_url} alt="Ad preview" className="mt-3 max-h-48 rounded-lg border border-white/10 object-contain" />}
             <p className="mt-2 text-[10px] font-normal text-gray-500">JPG, PNG or WEBP, up to 5 MB. Portrait posters work well.</p>
           </div>
-          <label className="text-xs font-bold text-gray-400 sm:col-span-2">Description (optional)<textarea rows={2} maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
+          <label className="text-xs font-bold text-gray-400 sm:col-span-2">Description (optional)<textarea rows={12} maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full resize-y rounded-lg border border-white/10 bg-[#080808] px-4 py-3 text-sm font-normal leading-6 text-white" /></label>
           <label className="text-xs font-bold text-gray-400">Start date<input required type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <label className="text-xs font-bold text-gray-400">End date<input required type="date" value={form.end_date} onChange={(event) => setForm({ ...form, end_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <div className="sm:col-span-2">

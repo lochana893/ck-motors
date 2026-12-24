@@ -497,14 +497,21 @@ export default function Home() {
       </footer>
       {selectedGallery && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4" onClick={() => setSelectedGallery(null)}>
-          <div role="dialog" aria-modal="true" aria-label={selectedGallery.title || "Gallery media"} className="relative max-h-[90vh] max-w-5xl overflow-hidden rounded-xl border border-white/15 bg-[#10151e] shadow-2xl shadow-[#1688ff]/10" onClick={(event) => event.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={selectedGallery.title || "Gallery media"} className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#10151e] shadow-2xl shadow-[#1688ff]/10 md:flex-row" onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => setSelectedGallery(null)} className="absolute right-3 top-3 z-10 rounded-full bg-black/75 p-2 text-white transition hover:text-[#63b4ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1688ff]" aria-label="Close gallery preview"><X size={18} /></button>
-            {selectedGallery.media_type === "video" && selectedGallery.video_url ? (
-              <video src={selectedGallery.video_url} poster={selectedGallery.thumbnail_url || undefined} controls playsInline preload="metadata" className="max-h-[82vh] max-w-full bg-black" />
-            ) : selectedGallery.image_url ? (
-              <img src={selectedGallery.image_url} alt={selectedGallery.title || "CK Motors workshop"} className="max-h-[82vh] max-w-full object-contain" />
-            ) : null}
-            {(selectedGallery.title || selectedGallery.caption) && <div className="min-w-0 bg-[#10151e] p-4 text-white"><p className="break-words font-bold">{selectedGallery.title}</p>{selectedGallery.caption && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{formatMediaCaption(selectedGallery.caption)}</p>}</div>}
+            <div className="flex shrink-0 items-center justify-center bg-black md:min-w-0 md:flex-1">
+              {selectedGallery.media_type === "video" && selectedGallery.video_url ? (
+                <video src={selectedGallery.video_url} poster={selectedGallery.thumbnail_url || undefined} controls playsInline preload="metadata" className="max-h-[55vh] w-full bg-black md:max-h-[92vh]" />
+              ) : selectedGallery.image_url ? (
+                <img src={selectedGallery.image_url} alt={selectedGallery.title || "CK Motors workshop"} className="max-h-[55vh] w-full object-contain md:max-h-[92vh]" />
+              ) : null}
+            </div>
+            {(selectedGallery.title || selectedGallery.caption) && (
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 text-white md:w-[380px] md:flex-none md:border-l md:border-white/10">
+                {selectedGallery.title && <p className="break-words pr-10 text-lg font-bold leading-snug">{selectedGallery.title}</p>}
+                {selectedGallery.caption && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{formatMediaCaption(selectedGallery.caption)}</p>}
+              </div>
+            )}
           </div>
         </div>
       )}
