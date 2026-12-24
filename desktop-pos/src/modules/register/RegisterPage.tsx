@@ -8,6 +8,7 @@ import { loadRegisterSummary, profilesByIds } from "@/lib/api";
 import { throwIfError } from "@/lib/errors";
 import { fmtDateTime, money, num, round2, titleCase } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
+import { pendingForSession } from "@/lib/offline";
 import type { RegisterSession, RegisterSummary } from "@/lib/types";
 import { PAY_METHOD_LABEL } from "@/lib/types";
 import { usePrint } from "@/print/usePrint";
@@ -288,7 +289,9 @@ function CloseRegisterModal({ open, session, expected, onClose, onClosed }: { op
     [counts, manual, useCounter],
   );
   const variance = round2(counted - num(expected));
+  const pending = open ? pendingForSession(session.id) : [];
   const submit = useSubmit(async () => {
+    if (pendingForSession(session.id).length) throw new Error("Sales saved without internet for this register have not been sent yet. Connect to the internet and wait until “Offline sales” shows them as sent, then close the register.");
     if (Math.abs(variance) > 0.001 && notes.trim().length < 3) throw new Error("There is a cash difference. Add a note explaining it.");
     const z = throwIfError(await supabase.rpc("pos_close_register", { p_session_id: session.id, p_counted_cash: counted, p_notes: notes.trim() || null })) as RegisterSummary;
     onClosed(z);
@@ -303,7 +306,12 @@ function CloseRegisterModal({ open, session, expected, onClose, onClosed }: { op
       subtitle="Count the cash in the drawer. The difference is recorded on the Z report."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={submit.busy} icon={<Lock className="size-4" />} onClick={() => void submit.run()}>Close register</Button></>}
     >
-      <div className="grid grid-cols-[1fr_260px] gap-6">
+      {pending.length > 0 && (
+        <p className="mb-4 rounded-md bg-warn-bg px-3 py-2 text-sm text-warn">
+          {pending.length} sale{pending.length === 1 ? " was" : "s were"} saved on this device without internet and {pending.length === 1 ? "is" : "are"} not sent yet. Their cash is not in “Expected cash” until they are sent. Close the register after they are sent.
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_260px]">
         <div>
           <div className="mb-3 flex items-center justify-between">
             <span className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4" /> Cash count</span>

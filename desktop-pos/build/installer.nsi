@@ -60,6 +60,16 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+;  The in-app updater runs this installer silently with /S /RELAUNCH: start the new version afterwards.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\${EXENAME}"'
+  ${EndIf}
+FunctionEnd
+
 ; Close a running copy so files can be replaced during an upgrade.
 !macro CloseRunningApp
   nsExec::Exec 'taskkill /IM "${EXENAME}" /T'

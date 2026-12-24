@@ -47,6 +47,7 @@ export function DataTable<T>({ rows, columns, rowKey, loading, error, onRetry, o
                   className={clsx(
                     "px-4 py-2.5 text-[11px] font-semibold tracking-wide whitespace-nowrap text-muted uppercase",
                     c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
+                    c.className,
                   )}
                 >
                   {c.header}

@@ -1,8 +1,8 @@
 {
   "name": "ck-motors-pos",
   "productName": "CK Motors POS",
-  "version": "1.0.14",
-  "description": "CK Motors Vehicle Service Center \u2014 desktop point of sale and workshop management",
+  "version": "1.0.15",
+  "description": "CK Motors Vehicle Service Center — desktop point of sale and workshop management",
   "author": "CK Motors",
   "private": true,
   "main": "dist-electron/electron/main.js",
@@ -27,6 +27,7 @@
     "@capacitor/share": "8.0.3",
     "@hookform/resolvers": "5.2.2",
     "@supabase/supabase-js": "2.115.0",
+    "@zxing/library": "0.23.0",
     "clsx": "2.1.1",
     "lucide-react": "1.41.0",
     "react": "19.2.8",
@@ -55,7 +56,7 @@
   "build": {
     "appId": "lk.ckmotors.pos",
     "productName": "CK Motors POS",
-    "copyright": "Copyright \u00a9 2026 CK Motors",
+    "copyright": "Copyright © 2026 CK Motors",
     "directories": {
       "output": "release",
       "buildResources": "build"

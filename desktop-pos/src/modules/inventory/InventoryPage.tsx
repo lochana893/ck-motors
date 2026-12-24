@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowDownUp, Boxes, Download, PackagePlus, Pencil } from "lucide-react";
+import { ArrowDownUp, Barcode, Boxes, Download, PackagePlus, Pencil } from "lucide-react";
+import { BarcodeLabelsModal } from "./BarcodeLabels";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { useAsync, useDebounced, useSubmit } from "@/hooks/useAsync";
@@ -30,6 +31,7 @@ export function InventoryPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ part: Part | null } | null>(null);
   const [adjusting, setAdjusting] = useState<Part | null>(null);
+  const [labelsOpen, setLabelsOpen] = useState(false);
 
   useEffect(() => {
     const id = params.get("open");
@@ -68,7 +70,7 @@ export function InventoryPage() {
   const open = parts.data?.find((p) => p.id === openId) ?? null;
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       <PageHeader
         title="Inventory"
         subtitle="Spare parts shared with the website. Stock changes are recorded as stock movements."
@@ -95,11 +97,12 @@ export function InventoryPage() {
             >
               Export CSV
             </Button>
+            <Button icon={<Barcode className="size-4" />} disabled={!parts.data} onClick={() => setLabelsOpen(true)}>Barcode labels</Button>
             {can("manage_inventory") && <Button variant="primary" icon={<PackagePlus className="size-4" />} onClick={() => setEditing({ part: null })}>Add part</Button>}
           </>
         }
       />
-      <div className="mb-4 grid grid-cols-4 gap-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label="Active parts" value={stats.count} />
         <StatCard label="Stock value (cost)" value={money(stats.cost)} />
         <StatCard label="Stock value (selling)" value={money(stats.retail)} />
@@ -149,6 +152,7 @@ export function InventoryPage() {
       />
       <PartEditor state={editing} suppliers={suppliers.data ?? []} onClose={() => setEditing(null)} onSaved={(id) => { setEditing(null); changed(); setOpenId(id); }} />
       <AdjustStockModal part={adjusting} onClose={() => setAdjusting(null)} onDone={() => { setAdjusting(null); changed(); }} />
+      {labelsOpen && <BarcodeLabelsModal open onClose={() => setLabelsOpen(false)} allParts={parts.data ?? []} shown={rows.filter((p) => p.is_active)} onCodesChanged={changed} />}
     </div>
   );
 }

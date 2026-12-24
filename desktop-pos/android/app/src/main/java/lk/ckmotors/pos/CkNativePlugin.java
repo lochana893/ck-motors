@@ -1,6 +1,9 @@
 package lk.ckmotors.pos;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -41,6 +44,9 @@ public class CkNativePlugin extends Plugin {
     private static final Pattern KEY_RE = Pattern.compile("^sb-[a-z0-9-]{1,64}-auth-token(-code-verifier)?$");
     private static final int MAX_VALUE = 64_000;
     private static final int MAX_HTML = 2_000_000;
+    // Same rule as shared/external.ts: WhatsApp chats, the phone dialer and the POS release page.
+    private static final Pattern URL_RE = Pattern.compile(
+            "^(https://wa\\.me/\\d{6,15}(\\?text=\\S{0,4000})?|https://github\\.com/lochana893/ck-motors/releases(/[A-Za-z0-9._/-]{0,200})?|tel:\\+?\\d{6,15})$");
 
     private WebView printView; // kept alive until printing finishes
 
@@ -130,6 +136,24 @@ public class CkNativePlugin extends Plugin {
         if (k == null) return;
         prefs().edit().remove(k).apply();
         call.resolve();
+    }
+
+    /** Opens WhatsApp, the dialer or the browser for an allowed address (see URL_RE). */
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || url.length() > 4200 || !URL_RE.matcher(url).matches()) {
+            call.reject("This link cannot be opened.");
+            return;
+        }
+        Intent intent = new Intent(url.startsWith("tel:") ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, Uri.parse(url));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject(url.startsWith("https://wa.me/") ? "WhatsApp is not installed on this phone." : "No app on this phone can open this link.");
+        }
     }
 
     @PluginMethod

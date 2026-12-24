@@ -330,3 +330,108 @@ export function tableReportHtml(opts: {
   ${opts.note ? `<p class="muted" style="margin-top:10px">${esc(opts.note)}</p>` : ""}`;
   return shell(opts.title, A4_CSS, body);
 }
+
+// ---------------------------------------------------------------- customer statement (unpaid invoices)
+export interface StatementData {
+  name: string;
+  phone: string | null;
+  invoices: Sale[];
+}
+
+export function statementHtml(d: StatementData, b: Branding): string {
+  const now = Date.now();
+  const total = d.invoices.reduce((s, i) => s + Number(i.balance), 0);
+  const rows = d.invoices
+    .map((s, n) => {
+      const age = Math.max(0, Math.floor((now - new Date(s.created_at).getTime()) / 86_400_000));
+      return `<tr><td>${n + 1}</td><td>${esc(fmtDate(s.created_at))}</td><td><b>${esc(s.invoice_number)}</b>${s.vehicle_registration ? `<br><span class="muted">${esc(s.vehicle_registration)}</span>` : ""}</td>
+      <td class="r">${esc(money(s.total, false))}</td><td class="r">${esc(money(s.paid_total, false))}</td><td class="r"><b>${esc(money(s.balance, false))}</b></td><td class="r">${age} days</td></tr>`;
+    })
+    .join("");
+  const body = `${a4Header(b)}
+  <div class="title"><div><h1>STATEMENT OF ACCOUNT</h1><div class="muted">Unpaid invoices as at ${esc(fmtDateTime(new Date()))}</div></div></div>
+  <div class="grid"><div class="box"><h4>Customer</h4><b>${esc(d.name)}</b><br>${esc(d.phone ?? "")}</div>
+  <div class="box"><h4>Summary</h4>${d.invoices.length} unpaid invoice${d.invoices.length === 1 ? "" : "s"}<br>Balance due: <b>${esc(money(total))}</b></div></div>
+  <table class="items lines"><colgroup><col style="width:6%"><col style="width:14%"><col><col style="width:14%"><col style="width:14%"><col style="width:15%"><col style="width:11%"></colgroup>
+  <thead><tr><th>#</th><th>Date</th><th>Invoice</th><th class="r">Total</th><th class="r">Paid</th><th class="r">Balance</th><th class="r">Age</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="due"><span>TOTAL DUE</span><span>${esc(money(total))}</span></div>
+  <p class="muted" style="margin-top:14px">Please settle the balance at ${esc(b.business.name)}${b.business.phone ? ` (Tel: ${esc(b.business.phone)})` : ""}. If you have already paid, please ignore this statement and accept our thanks.</p>
+  ${a4Footer(b, false, Boolean(b.invoice.seal_on_invoice))}`;
+  return shell(`Statement ${d.name}`, A4_CSS, body);
+}
+
+// ---------------------------------------------------------------- temporary receipt for a sale saved offline
+export interface OfflineReceiptData {
+  ref: string;
+  createdAt: string;
+  cashierName: string;
+  customerName: string | null;
+  vehicle: string | null;
+  lines: { description: string; quantity: number; unit_price: number; line_discount: number }[];
+  orderDiscount: number;
+  total: number;
+  paid: number;
+}
+
+export function offlineReceiptHtml(d: OfflineReceiptData, b: Branding): string {
+  const r = roll(b);
+  const css = `
+  body{width:${r.width};margin:${r.margin};padding:2mm 0 6mm;font-size:${r.font};line-height:1.35;overflow-wrap:anywhere}
+  .c{text-align:center}.r{text-align:right}.b{font-weight:700}.muted{color:#333;font-size:10.5px}
+  hr{border:0;border-top:1px dashed #000;margin:6px 0}table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:1px 0}
+  .grand td{font-size:14px;font-weight:800;border-top:1px solid #000;padding-top:4px}
+  .box{border:2px solid #000;padding:4px;text-align:center;font-weight:800;margin:6px 0}`;
+  const lines = d.lines
+    .map((l) => `<tr><td colspan="2">${esc(l.description)}</td></tr><tr><td class="muted">${esc(qty(l.quantity))} × ${esc(money(l.unit_price, false))}${l.line_discount > 0 ? ` − ${esc(money(l.line_discount, false))}` : ""}</td><td class="r">${esc(money(l.quantity * l.unit_price - l.line_discount, false))}</td></tr>`)
+    .join("");
+  const body = `
+  <div class="c">${logo(b, r.logo)}<div class="muted">${esc(b.business.address)}</div>${b.business.phone ? `<div class="muted">Tel: ${esc(b.business.phone)}</div>` : ""}</div>
+  <div class="box">TEMPORARY RECEIPT<br><span style="font-weight:400;font-size:10px">Not an invoice · saved without internet</span></div>
+  <table>
+    <tr><td>Reference</td><td class="r b">${esc(d.ref)}</td></tr>
+    <tr><td>Date</td><td class="r">${esc(fmtDateTime(d.createdAt))}</td></tr>
+    <tr><td>Cashier</td><td class="r">${esc(d.cashierName)}</td></tr>
+    ${d.customerName ? `<tr><td>Customer</td><td class="r">${esc(d.customerName)}</td></tr>` : ""}
+    ${d.vehicle ? `<tr><td>Vehicle</td><td class="r b">${esc(d.vehicle)}</td></tr>` : ""}
+  </table><hr><table>${lines}</table><hr>
+  <table>
+    ${d.orderDiscount > 0 ? `<tr><td>Discount</td><td class="r">-${esc(money(d.orderDiscount, false))}</td></tr>` : ""}
+    <tr class="grand"><td>TOTAL</td><td class="r">${esc(money(d.total))}</td></tr>
+    <tr><td>Paid</td><td class="r">${esc(money(d.paid))}</td></tr>
+    ${d.total - d.paid > 0.004 ? `<tr><td class="b">Balance due</td><td class="r b">${esc(money(d.total - d.paid))}</td></tr>` : ""}
+  </table><hr>
+  <div class="c muted">The invoice number is given when the system is back online. Ask for your invoice on your next visit, quoting reference <b>${esc(d.ref)}</b>.</div>`;
+  return shell(`Temporary receipt ${d.ref}`, css, body, r.attrs);
+}
+
+// ---------------------------------------------------------------- barcode labels
+export interface LabelItem {
+  name: string;
+  code: string;
+  price: number | null;
+  copies: number;
+}
+
+/** A4 sheet of 3 × 8 labels (about 64 × 34 mm, common sticker sheets) or one label per strip on the receipt roll. */
+export function barcodeLabelsHtml(items: LabelItem[], layout: "a4" | "roll", b: Branding, svg: (code: string, w: string, h: string) => string): string {
+  const labels: string[] = [];
+  for (const it of items) {
+    for (let i = 0; i < Math.min(200, Math.max(1, it.copies)); i++) {
+      labels.push(`<div class="lab"><div class="biz">${esc(b.business.name)}</div><div class="nm">${esc(it.name)}</div>${svg(it.code, "100%", layout === "a4" ? "11mm" : "13mm")}<div class="code">${esc(it.code)}</div>${it.price !== null ? `<div class="pr">${esc(money(it.price))}</div>` : ""}</div>`);
+    }
+  }
+  if (layout === "a4") {
+    const css = `@page{size:A4;margin:12.5mm 7mm}
+    .sheet{display:grid;grid-template-columns:repeat(3,64mm);grid-auto-rows:34mm;column-gap:2.5mm}
+    .lab{padding:2mm 3mm;overflow:hidden;text-align:center;break-inside:avoid;display:flex;flex-direction:column;justify-content:center;gap:.4mm}
+    .biz{font-size:7px;color:#555;text-transform:uppercase;letter-spacing:.06em}.nm{font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .code{font-family:Consolas,monospace;font-size:9px;letter-spacing:.08em}.pr{font-size:11px;font-weight:800}`;
+    return shell("Barcode labels", css, `<div class="sheet">${labels.join("")}</div>`);
+  }
+  const r = roll(b);
+  const css = `body{width:${r.width};margin:${r.margin};padding:0}
+  .lab{padding:3mm 2mm 4mm;text-align:center;border-bottom:1px dashed #000;break-inside:avoid}
+  .biz{font-size:9px;text-transform:uppercase;letter-spacing:.06em}.nm{font-size:12px;font-weight:700}
+  .code{font-family:Consolas,monospace;font-size:11px;letter-spacing:.08em}.pr{font-size:14px;font-weight:800}`;
+  return shell("Barcode labels", css, labels.join(""), r.attrs);
+}

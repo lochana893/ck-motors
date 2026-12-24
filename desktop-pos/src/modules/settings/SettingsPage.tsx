@@ -14,6 +14,7 @@ import { receiptHtml } from "@/print/documents";
 import { usePrint } from "@/print/usePrint";
 import { Button } from "@/components/ui/Button";
 import { Card, KeyValue, Notice, PageHeader, Tabs } from "@/components/ui/Display";
+import { UpdatesCard } from "@/components/layout/Updates";
 import { deviceWord } from "@/lib/device";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Form";
 
@@ -34,14 +35,19 @@ export function SettingsPage() {
             ...(manage ? [{ key: "business" as const, label: "Business & documents" }] : []),
             { key: "device", label: `This ${deviceWord()}` },
             ...(manage ? [{ key: "registers" as const, label: "Cash registers" }] : []),
-            { key: "about", label: "About" },
+            { key: "about", label: "About & updates" },
           ]}
         />
       </div>
       {tab === "business" && manage && <BusinessSettings />}
       {tab === "device" && <DeviceSettingsTab />}
       {tab === "registers" && manage && <RegistersTab />}
-      {tab === "about" && <AboutTab />}
+      {tab === "about" && (
+        <div className="flex max-w-3xl flex-col gap-4">
+          <UpdatesCard />
+          <AboutTab />
+        </div>
+      )}
     </div>
   );
 }
@@ -234,7 +240,7 @@ function AboutTab() {
   const i = info.data;
   const [pwOpen, setPwOpen] = useState(false);
   return (
-    <Card title="CK Motors POS" subtitle="Desktop point of sale for CK Motors Vehicle Service Center" className="max-w-3xl" actions={<Monitor className="size-5 text-subtle" />}>
+    <Card title="CK Motors POS" subtitle="Desktop point of sale for CK Motors Vehicle Service Center" actions={<Monitor className="size-5 text-subtle" />}>
       {i && (
         <KeyValue cols={2} items={[
           { label: "Version", value: i.version },

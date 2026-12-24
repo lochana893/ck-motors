@@ -1,5 +1,5 @@
 import {
-  BarChart3, Banknote, Boxes, Building2, CalendarCheck, Car, FileText, History, LayoutDashboard, Landmark,
+  BarChart3, Banknote, BellRing, Boxes, Building2, CalendarCheck, Car, FileText, History, LayoutDashboard, Landmark,
   Receipt, ScrollText, Settings, ShieldCheck, ShoppingCart, Truck, Users, Wallet, Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -25,6 +25,7 @@ export const NAV: NavItem[] = [
   { path: "/quotations", label: "Quotations", icon: FileText, any: ["manage_quotations"], pos: true, section: "Sales" },
   { path: "/bookings", label: "Bookings", icon: CalendarCheck, any: ["manage_workshop"], section: "Workshop" },
   { path: "/workshop", label: "Workshop / Job Cards", icon: Wrench, any: ["manage_workshop"], section: "Workshop" },
+  { path: "/reminders", label: "Service Reminders", icon: BellRing, any: ["manage_workshop", "create_sales"], section: "Workshop" },
   { path: "/customers", label: "Customers", icon: Users, any: ["create_sales", "manage_workshop", "view_reports"], section: "Workshop" },
   { path: "/vehicles", label: "Vehicles", icon: Car, any: ["create_sales", "manage_workshop"], section: "Workshop" },
   { path: "/inventory", label: "Inventory", icon: Boxes, any: ["manage_inventory", "adjust_stock", "create_sales"], section: "Stock" },

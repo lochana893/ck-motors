@@ -94,10 +94,21 @@ process.on("unhandledRejection", (reason) => log("error", `Unhandled rejection: 
 
 app.whenReady().then(() => {
   log("info", `CK Motors POS ${app.getVersion()} starting (electron ${process.versions.electron})`);
-  // Only desktop notifications (new website bookings) are allowed; camera, microphone,
-  // location, clipboard-read etc. stay denied.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "notifications"));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "notifications");
+  // Allowed: desktop notifications (new website bookings), copying text, and the camera
+  // (video only, for scanning barcodes) from the app's own page. Microphone, location,
+  // clipboard-read etc. stay denied.
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission === "notifications" || permission === "clipboard-sanitized-write") return callback(true);
+    if (permission === "media") {
+      const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
+      return callback(isAppUrl(wc.getURL()) && types.length > 0 && types.every((t) => t === "video"));
+    }
+    callback(false);
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, _origin, details) => {
+    if (permission === "notifications" || permission === "clipboard-sanitized-write") return true;
+    return permission === "media" && (details as { mediaType?: string }).mediaType === "video";
+  });
 
   if (!isDev) Menu.setApplicationMenu(null);
   registerIpc();

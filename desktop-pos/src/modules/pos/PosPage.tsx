@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
-  AlertTriangle, Banknote, Barcode, CheckCircle2, FileClock, FileDown, FileText, Minus, PackageSearch, Plus, Printer, ReceiptText,
-  ShoppingCart, Trash2, Wrench, X,
+  AlertTriangle, Banknote, Barcode, Camera, CheckCircle2, FileClock, FileDown, FileText, Minus, PackageSearch, Plus, Printer, ReceiptText,
+  ShoppingCart, Trash2, WifiOff, Wrench, X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
@@ -24,6 +24,10 @@ import { CustomerPicker, VehicleSelect } from "@/components/ui/Pickers";
 import { cartProblems, cartTotals, lineTotal, partLine, type CartLine, type LineType } from "./cart";
 import { PaymentModal, type PaymentResult } from "./PaymentModal";
 import { isPhone } from "@/lib/device";
+import { CameraScanner, hasCamera } from "@/components/ui/CameraScanner";
+import { addToQueue, findCachedPartByCode, isNetworkError, liveOrCached, refreshPartsCache, searchCachedParts, shortRef, type QueuedSale } from "@/lib/offline";
+import { offlineReceiptHtml } from "@/print/documents";
+import { usePrint } from "@/print/usePrint";
 import { useSaleDocs } from "../sales/useSaleDocs";
 
 interface WorkshopBill {
@@ -34,8 +38,9 @@ interface WorkshopBill {
 }
 
 export function PosPage() {
-  const { can } = useAuth();
+  const { can, session: authSession, profile } = useAuth();
   const { session: registerSession } = useRegister();
+  const { print, branding } = usePrint();
   const { device } = useSettings();
   const toast = useToast();
   const navigate = useNavigate();
@@ -66,6 +71,7 @@ export function PosPage() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const [payOpen, setPayOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [lineModal, setLineModal] = useState<LineType | null>(null);
   const [linePrefill, setLinePrefill] = useState<LinePrefill | null>(null);
   /** Opens "Part not in stock" with the part name / price filled in. */
@@ -78,6 +84,13 @@ export function PosPage() {
   const [busy, setBusy] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [done, setDone] = useState<{ bundle: SaleBundle; tendered: number; change: number } | null>(null);
+  const [offlineDone, setOfflineDone] = useState<(QueuedSale & { tendered: number; change: number }) | null>(null);
+  const [offlineSearch, setOfflineSearch] = useState(false);
+
+  // Keep a copy of the parts list on this device so the POS can still search without internet.
+  useEffect(() => {
+    void refreshPartsCache().catch(() => { /* offline now: the saved copy is used */ });
+  }, []);
   const submitting = useRef(false);
 
   const totals = useMemo(() => {
@@ -189,8 +202,8 @@ export function PosPage() {
     }
     let live = true;
     setSearching(true);
-    searchParts(debounced, 20)
-      .then((r) => live && (setResults(r), setActive(0)))
+    liveOrCached(() => searchParts(debounced, 20), () => searchCachedParts(debounced, 20))
+      .then((r) => live && (setResults(r.value), setActive(0), setOfflineSearch(r.offline)))
       .catch((e: Error) => live && toast.error(e.message))
       .finally(() => live && setSearching(false));
     return () => {
@@ -234,25 +247,28 @@ export function PosPage() {
     else if (e.key === "Escape") { setTerm(""); setResults([]); }
     else if (e.key === "Enter") {
       e.preventDefault();
-      const code = term.trim();
-      if (!code) return;
-      // Barcode / part number exact match first.
-      try {
-        const exact = await findPartByCode(code);
-        if (exact) return addPart(exact);
-      } catch (err) {
-        return toast.error((err as Error).message);
-      }
-      if (results[active]) addPart(results[active]!);
-      else if (can("custom_lines")) openOtherPart({ description: code, part_number: null, price: null, note: `"${code}" is not in the inventory. Add it with your own price. It is not deducted from inventory stock.` });
-      else toast.error(`No part found for "${code}"`);
+      await applyCode(term.trim(), results[active] ?? null);
     }
+  };
+
+  /** A scanned or typed code: exact part-number match first, else the highlighted result, else "part not in stock". */
+  const applyCode = async (code: string, fallback: Part | null) => {
+    if (!code) return;
+    try {
+      const exact = (await liveOrCached(() => findPartByCode(code), () => findCachedPartByCode(code))).value;
+      if (exact) return addPart(exact);
+    } catch (err) {
+      return toast.error((err as Error).message);
+    }
+    if (fallback) addPart(fallback);
+    else if (can("custom_lines")) openOtherPart({ description: code, part_number: null, price: null, note: `"${code}" is not in the inventory. Add it with your own price. It is not deducted from inventory stock.` });
+    else toast.error(`No part found for "${code}"`);
   };
 
   // ------------------------------------------------------------ keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (payOpen || lineModal || done) return;
+      if (payOpen || lineModal || done || offlineDone || scanOpen) return;
       if (e.key === "F2") { e.preventDefault(); searchRef.current?.focus(); }
       if (e.key === "F4" && !workshop) { e.preventDefault(); setLineModal("service"); }
       if (e.key === "F6" && !workshop && can("custom_lines")) { e.preventDefault(); openOtherPart(null); }
@@ -281,8 +297,34 @@ export function PosPage() {
     submitting.current = true;
     setBusy(true);
     setPayError(null);
+    let payload: Record<string, unknown> = {};
+    const queueOffline = (pr: PaymentResult): QueuedSale => {
+      const name = customerMode === "registered" && customer ? customer.full_name : walkName.trim() || null;
+      const paid = round2(pr.payments.reduce((a, p) => a + num((p as { amount?: number }).amount), 0));
+      const at = new Date();
+      const stamp = at.toLocaleString("en-GB", { timeZone: "Asia/Colombo" });
+      return {
+        key: saleKey,
+        // The invoice date will be the time it is sent, so the real sale time goes in the notes.
+        payload: { ...payload, notes: [payload.notes, `Billed offline ${stamp} (${shortRef(saleKey)})`].filter(Boolean).join(" · ").slice(0, 500) },
+        createdAt: at.toISOString(),
+        cashierId: authSession!.user.id,
+        cashierName: profile?.full_name ?? "",
+        registerSessionId: registerSession?.id ?? null,
+        customerName: name ?? null,
+        vehicle: (customerMode === "registered" ? vehicle?.registration_number : walkReg.trim()) || null,
+        lines: workshop
+          ? [{ description: `Workshop service record ${workshop.record.service_date}`, part_number: null, quantity: 1, unit_price: totals.total, line_discount: 0 }]
+          : lines.map((l) => ({ description: l.description, part_number: l.part_number, quantity: l.quantity, unit_price: l.unit_price, line_discount: l.line_discount })),
+        orderDiscount: workshop ? 0 : orderDiscount,
+        total: totals.total,
+        paid,
+        status: "waiting",
+        tries: 0,
+      };
+    };
     try {
-      const payload: Record<string, unknown> = {
+      payload = {
         idempotency_key: saleKey,
         register_session_id: registerSession?.id ?? null,
         notes: notes.trim() || null,
@@ -311,6 +353,7 @@ export function PosPage() {
           payload.vehicle_registration = walkReg.trim() || null;
         }
       }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw new TypeError("Failed to fetch");
       const { data, error } = await supabase.rpc("pos_create_sale", { payload });
       if (error) throw error;
       const result = data as { sale_id: string; invoice_number: string; duplicate: boolean };
@@ -323,6 +366,21 @@ export function PosPage() {
         void docs.printReceipt(bundle, { tendered: r.tendered, change: r.change });
       }
     } catch (err) {
+      if (isNetworkError(err) && authSession) {
+        // No internet: keep the sale on this device and send it automatically later with the
+        // same key, so the server creates it exactly once.
+        try {
+          const q = queueOffline(r);
+          addToQueue(q);
+          setPayOpen(false);
+          setOfflineDone({ ...q, tendered: r.tendered, change: r.change });
+          setSaleKey(newIdempotencyKey());
+          window.ck.app.log("warn", `sale saved offline as ${shortRef(q.key)}`);
+          return;
+        } catch {
+          /* storage full or unavailable: show the normal error */
+        }
+      }
       // The key is kept: retrying after a network error returns the same sale instead of duplicating it.
       setPayError(friendlyError(err));
     } finally {
@@ -353,10 +411,22 @@ export function PosPage() {
               placeholder={workshop ? "Workshop invoice — items come from the service record" : "Scan barcode or search part name / part number…"}
               className="h-12 w-full rounded-lg border border-line bg-card-2 pr-20 pl-11 text-base text-ink placeholder:text-subtle focus:border-brand focus:bg-card focus:ring-2 focus:ring-brand/15 focus:outline-none disabled:opacity-60"
             />
-            <kbd className="absolute top-1/2 right-3 hidden -translate-y-1/2 rounded md:block border border-line bg-card px-1.5 font-mono text-[10px] text-subtle">F2</kbd>
+            {hasCamera() && !workshop ? (
+              <button
+                type="button"
+                onClick={() => setScanOpen(true)}
+                className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1 rounded-md border border-line bg-card px-2 py-1.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand"
+                title="Scan a barcode with the camera"
+              >
+                <Camera className="size-4" /><span className="hidden sm:inline">Camera</span>
+              </button>
+            ) : (
+              <kbd className="absolute top-1/2 right-3 hidden -translate-y-1/2 rounded md:block border border-line bg-card px-1.5 font-mono text-[10px] text-subtle">F2</kbd>
+            )}
             {(results.length > 0 || (term.trim() && debounced.trim() === term.trim() && !workshop)) && (
               <div className="absolute z-20 mt-1 max-h-[420px] w-full overflow-y-auto rounded-lg border border-line bg-card shadow-2xl">
                 {searching && results.length === 0 && <div className="px-4 py-3 text-sm text-muted">Searching…</div>}
+                {offlineSearch && <div className="border-b border-line bg-warn-bg px-4 py-1.5 text-xs text-warn">No internet: showing the parts list saved on this {isPhone() ? "phone" : "computer"}. Stock is checked again when the sale is sent.</div>}
                 {!searching && results.length === 0 && !can("custom_lines") && <div className="px-4 py-3 text-sm text-muted">No part found for “{term.trim()}”.</div>}
                 {results.map((p, i) => (
                   <button
@@ -552,6 +622,12 @@ export function PosPage() {
         onConfirm={(r) => void complete(r)}
       />
 
+      <CameraScanner
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onCode={(code) => { setScanOpen(false); setTerm(""); void applyCode(code, null); }}
+      />
+
       <AddLineModal
         type={lineModal}
         prefill={linePrefill}
@@ -597,7 +673,59 @@ export function PosPage() {
           </div>
         )}
       </Modal>
+
+      <OfflineDoneModal
+        sale={offlineDone}
+        onClose={() => { setOfflineDone(null); resetSale(); }}
+        onPrint={() => {
+          if (!offlineDone) return;
+          void print(offlineReceiptHtml({
+            ref: shortRef(offlineDone.key),
+            createdAt: offlineDone.createdAt,
+            cashierName: offlineDone.cashierName,
+            customerName: offlineDone.customerName,
+            vehicle: offlineDone.vehicle,
+            lines: offlineDone.lines,
+            orderDiscount: offlineDone.orderDiscount,
+            total: offlineDone.total,
+            paid: offlineDone.paid,
+          }, branding), "receipt");
+        }}
+      />
     </div>
+  );
+}
+
+function OfflineDoneModal({ sale, onClose, onPrint }: { sale: (QueuedSale & { tendered: number; change: number }) | null; onClose: () => void; onPrint: () => void }) {
+  return (
+    <Modal
+      open={Boolean(sale)}
+      onClose={onClose}
+      title="Saved without internet"
+      size="md"
+      footer={<Button variant="primary" size="lg" autoFocus onClick={onClose} kbd="Enter">New sale</Button>}
+    >
+      {sale && (
+        <div className="flex flex-col items-center gap-4 text-center">
+          <WifiOff className="size-14 text-warn" />
+          <div>
+            <div className="text-sm text-muted">Reference</div>
+            <div className="text-2xl font-bold tracking-tight" data-selectable>{shortRef(sale.key)}</div>
+          </div>
+          <div className="grid w-full grid-cols-3 gap-3 text-sm">
+            <Stat label="Total" value={money(sale.total)} />
+            <Stat label="Paid" value={money(sale.paid)} />
+            {sale.change > 0 ? <Stat label="Change" value={money(sale.change)} strong /> : <Stat label="Balance" value={money(sale.total - sale.paid)} strong={sale.total - sale.paid > 0} />}
+          </div>
+          <p className="rounded-md bg-warn-bg px-3 py-2 text-left text-sm text-warn">
+            The internet is not working, so this sale is <b>kept on this device</b>. It is sent by itself as soon as the internet is back, and the
+            invoice number is given then (see <b>Offline sales</b> at the top). You can print a <b>temporary receipt</b> for the customer now.
+            Keep this app open or open it again later, signed in as <b>{sale.cashierName || "you"}</b>.
+          </p>
+          <Button icon={<ReceiptText className="size-4" />} onClick={onPrint}>Print temporary receipt</Button>
+        </div>
+      )}
+    </Modal>
   );
 }
 
