@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import ChristmasSnow from "@/components/ChristmasSnow";
+import PromoPopup from "@/components/PromoPopup";
 import { createElement, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -66,6 +67,7 @@ type Promotion = {
   end_date: string;
   cta_text: string;
   cta_url: string | null;
+  created_at: string | null;
 };
 type PublicReview = { id: string; customer_name: string; rating: number; review: string; created_at: string };
 
@@ -135,7 +137,7 @@ export default function Home() {
           .order("created_at", { ascending: false }),
         supabase
           .from("promotions")
-          .select("id, title, description, image_url, start_date, end_date, cta_text, cta_url")
+          .select("id, title, description, image_url, start_date, end_date, cta_text, cta_url, created_at")
           .eq("is_active", true)
           .lte("start_date", new Date().toISOString().slice(0, 10))
           .gte("end_date", new Date().toISOString().slice(0, 10))
@@ -245,6 +247,7 @@ export default function Home() {
   return (
     <main id="top" className="min-h-screen bg-[#f5f6f8] text-slate-900">
       <ChristmasSnow />
+      <PromoPopup promotions={promotions} />
       <nav className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
           <Link href="/" aria-label="CK Motors home" className="shrink-0">
@@ -365,7 +368,7 @@ export default function Home() {
         <section className="border-y border-[#223147] bg-[#0a1019]">
           <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
             <div className="mb-8 max-w-2xl"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#63b4ff]">Limited-time offers</p><h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">Current CK Motors promotions</h2></div>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3><p className="mt-2 text-sm leading-6 text-slate-400">{promotion.description}</p><a href={promotion.cta_url || "#contact"} target={promotion.cta_url?.startsWith("http") ? "_blank" : undefined} rel={promotion.cta_url?.startsWith("http") ? "noopener noreferrer" : undefined} className="mt-5 inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{promotion.cta_text}</a></div></article>)}</div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="max-h-80 w-full bg-black/30 object-contain" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3>{promotion.description && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-400">{promotion.description}</p>}{promotion.cta_text && <a href={promotion.cta_url || "#contact"} target={promotion.cta_url?.startsWith("http") ? "_blank" : undefined} rel={promotion.cta_url?.startsWith("http") ? "noopener noreferrer" : undefined} className="mt-5 inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{promotion.cta_text}</a>}</div></article>)}</div>
           </div>
         </section>
       )}

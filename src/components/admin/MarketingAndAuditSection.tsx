@@ -1,7 +1,8 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Eye, EyeOff, Plus, Save, Trash2 } from "lucide-react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Check, Eye, EyeOff, ImagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 type Promotion = {
@@ -41,9 +42,50 @@ const blankPromotion = {
   image_url: "",
   start_date: "",
   end_date: "",
-  cta_text: "Learn more",
-  cta_url: "",
+  cta_text: "Book a service",
+  cta_url: "/register",
 };
+
+const PROMO_IMAGE_BUCKET = "gallery-media";
+const PROMO_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const PROMO_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+// Ready-made button actions for popup ads; "custom" lets staff type any link.
+const BUTTON_ACTIONS = [
+  { value: "/register", label: "Open booking page" },
+  { value: "tel:0772723940", label: "Call 077 272 3940" },
+  { value: "https://wa.me/94772723940", label: "WhatsApp 077 272 3940" },
+  { value: "/#services", label: "Go to Services section" },
+  { value: "/#gallery", label: "Go to Gallery section" },
+  { value: "/#contact", label: "Go to Contact section" },
+] as const;
+
+function localDateString(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function newPromotionForm() {
+  const today = new Date();
+  const inAWeek = new Date(today);
+  inAWeek.setDate(today.getDate() + 7);
+  return { ...blankPromotion, start_date: localDateString(today), end_date: localDateString(inAWeek) };
+}
+
+function buttonActionFor(url: string, text: string) {
+  if (!text.trim()) return "none";
+  return BUTTON_ACTIONS.some((action) => action.value === url) ? url : "custom";
+}
+
+function validButtonLink(value: string) {
+  if (!value) return true;
+  if (value.startsWith("/") || value.startsWith("#")) return !value.startsWith("//");
+  try {
+    return ["http:", "https:", "tel:", "mailto:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
 
 function validOptionalUrl(value: string) {
   if (!value) return true;
@@ -61,6 +103,8 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [customers, setCustomers] = useState<Record<string, string>>({});
   const [form, setForm] = useState(blankPromotion);
+  const [buttonAction, setButtonAction] = useState<string>("/register");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -104,15 +148,66 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       cta_text: item.cta_text,
       cta_url: item.cta_url || "",
     });
+    setButtonAction(buttonActionFor(item.cta_url || "", item.cta_text));
     setShowForm(true);
+  }
+
+  async function uploadPromotionImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    if (!PROMO_IMAGE_TYPES.includes(file.type)) {
+      setError("Choose a JPG, PNG or WEBP image for the ad.");
+      return;
+    }
+    if (file.size > PROMO_IMAGE_MAX_BYTES) {
+      setError("Ad images must be 5 MB or smaller.");
+      return;
+    }
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = `promotions/${Date.now()}-${crypto.randomUUID()}.${extension}`;
+    setUploadingImage(true);
+    const { error: uploadError } = await supabase.storage
+      .from(PROMO_IMAGE_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false });
+    setUploadingImage(false);
+    if (uploadError) {
+      setError(`Image could not be uploaded: ${uploadError.message}`);
+      return;
+    }
+    const publicUrl = supabase.storage.from(PROMO_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+    setForm((current) => ({ ...current, image_url: publicUrl }));
+  }
+
+  function chooseButtonAction(value: string) {
+    setButtonAction(value);
+    if (value === "none") {
+      setForm((current) => ({ ...current, cta_text: "", cta_url: "" }));
+      return;
+    }
+    const preset = BUTTON_ACTIONS.find((action) => action.value === value);
+    setForm((current) => ({
+      ...current,
+      cta_text: current.cta_text.trim() ? current.cta_text : preset?.label.startsWith("Call") ? "Call now" : "Book a service",
+      cta_url: preset ? preset.value : current.cta_url && buttonActionFor(current.cta_url, "x") === "custom" ? current.cta_url : "",
+    }));
   }
 
   async function savePromotion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (!validOptionalUrl(form.image_url) || !validOptionalUrl(form.cta_url)) {
-      setError("Image and CTA links must use http or https URLs.");
+    if (!validOptionalUrl(form.image_url)) {
+      setError("The ad image link must use http or https.");
+      return;
+    }
+    if (buttonAction !== "none" && (!form.cta_text.trim() || !form.cta_url.trim())) {
+      setError("Enter the button text and choose where the button goes, or pick \"No button\".");
+      return;
+    }
+    if (!validButtonLink(form.cta_url.trim())) {
+      setError("Button link must start with https://, tel:, mailto:, / or #.");
       return;
     }
     if (!form.start_date || !form.end_date || form.end_date < form.start_date) {
@@ -131,8 +226,8 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       image_url: form.image_url.trim() || null,
       start_date: form.start_date,
       end_date: form.end_date,
-      cta_text: form.cta_text.trim() || "Learn more",
-      cta_url: form.cta_url.trim() || null,
+      cta_text: buttonAction === "none" ? "" : form.cta_text.trim(),
+      cta_url: buttonAction === "none" ? null : form.cta_url.trim() || null,
       created_by: authData.user.id,
     };
     const result = editing
@@ -146,7 +241,7 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
     setShowForm(false);
     setEditing(null);
     setForm(blankPromotion);
-    setNotice(editing ? "Promotion updated." : "Promotion created.");
+    setNotice(editing ? "Ad updated." : "Ad created. The newest active ad pops up on the homepage.");
     await load();
   }
 
@@ -196,18 +291,33 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
       {error && <p role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 px-4 py-3 text-xs text-red-300">{error}</p>}
       {notice && <p role="status" className="admin-alert admin-alert--success rounded-lg border px-4 py-3 text-xs font-semibold">{notice}</p>}
       <div className="rounded-2xl border border-white/10 bg-[#111] p-5 md:p-7">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-black">Offers & Promotions</h3><p className="mt-1 text-xs text-gray-500">Only active offers within their date range appear on the public site.</p></div><button type="button" onClick={() => { setEditing(null); setForm(blankPromotion); setShowForm((open) => !open); }} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-3 text-xs font-bold"><Plus size={15} /> Add Promotion</button></div>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-black">Popup Ads & Offers</h3><p className="mt-1 text-xs text-gray-500">The newest active ad pops up when someone opens the homepage (once per visit). Only active ads within their dates are shown.</p></div><button type="button" onClick={() => { setEditing(null); setForm(newPromotionForm()); setButtonAction("/register"); setShowForm((open) => !open); }} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-3 text-xs font-bold"><Plus size={15} /> New Ad</button></div>
         {showForm && <form onSubmit={savePromotion} className="mb-5 grid gap-3 rounded-xl border border-white/10 bg-black/20 p-4 sm:grid-cols-2">
           <label className="text-xs font-bold text-gray-400">Title<input required maxLength={150} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <label className="text-xs font-bold text-gray-400">Image URL<input type="url" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <label className="text-xs font-bold text-gray-400 sm:col-span-2">Description<textarea required rows={2} maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
+          <div className="text-xs font-bold text-gray-400">Ad image / poster
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-xs font-bold text-white ${uploadingImage ? "pointer-events-none opacity-60" : "hover:bg-white/5"}`}>
+                <ImagePlus size={14} /> {uploadingImage ? "Uploading..." : form.image_url ? "Change image" : "Upload image"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void uploadPromotionImage(event)} disabled={uploadingImage} />
+              </label>
+              {form.image_url && <button type="button" onClick={() => setForm({ ...form, image_url: "" })} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300">Remove image</button>}
+            </div>
+            {form.image_url && <img src={form.image_url} alt="Ad preview" className="mt-3 max-h-48 rounded-lg border border-white/10 object-contain" />}
+            <p className="mt-2 text-[10px] font-normal text-gray-500">JPG, PNG or WEBP, up to 5 MB. Portrait posters work well.</p>
+          </div>
+          <label className="text-xs font-bold text-gray-400 sm:col-span-2">Description (optional)<textarea rows={2} maxLength={2000} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <label className="text-xs font-bold text-gray-400">Start date<input required type="date" value={form.start_date} onChange={(event) => setForm({ ...form, start_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
           <label className="text-xs font-bold text-gray-400">End date<input required type="date" value={form.end_date} onChange={(event) => setForm({ ...form, end_date: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <label className="text-xs font-bold text-gray-400">CTA text<input maxLength={80} value={form.cta_text} onChange={(event) => setForm({ ...form, cta_text: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <label className="text-xs font-bold text-gray-400">CTA link<input type="url" value={form.cta_url} onChange={(event) => setForm({ ...form, cta_url: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>
-          <div className="flex gap-2 sm:col-span-2"><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-2 text-xs font-bold disabled:opacity-50">{saving ? "Saving..." : <><Save size={14} /> Save Promotion</>}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold">Cancel</button></div>
+          <label className="text-xs font-bold text-gray-400">Button action<select value={buttonAction} onChange={(event) => chooseButtonAction(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white">
+            {BUTTON_ACTIONS.map((action) => <option key={action.value} value={action.value}>{action.label}</option>)}
+            <option value="custom">Custom link...</option>
+            <option value="none">No button</option>
+          </select></label>
+          {buttonAction !== "none" && <label className="text-xs font-bold text-gray-400">Button text<input required maxLength={40} value={form.cta_text} placeholder="e.g. Book now" onChange={(event) => setForm({ ...form, cta_text: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>}
+          {buttonAction === "custom" && <label className="text-xs font-bold text-gray-400 sm:col-span-2">Custom button link<input required value={form.cta_url} placeholder="https://... or tel:07... or /register" onChange={(event) => setForm({ ...form, cta_url: event.target.value })} className="mt-2 w-full rounded-lg border border-white/10 bg-[#080808] px-3 py-2 text-sm text-white" /></label>}
+          <div className="flex gap-2 sm:col-span-2"><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-2 text-xs font-bold disabled:opacity-50">{saving ? "Saving..." : <><Save size={14} /> Save Ad</>}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold">Cancel</button></div>
         </form>}
-        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No promotions created.</p> : <div className="grid gap-3 md:grid-cols-2">{promotions.map((item) => <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-400">{item.description}</p></div><span className={`admin-status-badge rounded-full border px-2 py-1 text-[9px] ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span></div><p className="mt-3 text-[10px] text-gray-500">{item.start_date} – {item.end_date}</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">Edit</button><button type="button" onClick={() => void togglePromotion(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">{item.is_active ? "Deactivate" : "Activate"}</button><button type="button" onClick={() => void deletePromotion(item)} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300"><Trash2 size={13} /></button></div></article>)}</div>}
+        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No ads created yet.</p> : <div className="grid gap-3 md:grid-cols-2">{promotions.map((item) => <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-400">{item.description}</p></div><span className={`admin-status-badge rounded-full border px-2 py-1 text-[9px] ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>{item.image_url && <img src={item.image_url} alt="" className="mt-3 max-h-28 rounded-lg border border-white/10 object-contain" />}<p className="mt-3 text-[10px] text-gray-500">{item.start_date} – {item.end_date}{item.cta_text ? ` · Button: ${item.cta_text}` : " · No button"}</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">Edit</button><button type="button" onClick={() => void togglePromotion(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">{item.is_active ? "Deactivate" : "Activate"}</button><button type="button" onClick={() => void deletePromotion(item)} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300"><Trash2 size={13} /></button></div></article>)}</div>}
       </div>
       <div className="rounded-2xl border border-white/10 bg-[#111] p-5 md:p-7">
         <h3 className="font-black">Customer Reviews</h3><p className="mt-1 text-xs text-gray-500">Only approved reviews are shown publicly.</p>
