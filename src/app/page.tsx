@@ -226,10 +226,13 @@ export default function Home() {
   }, [supabase]);
 
   const site = settings;
+  const whatsappNumbers = [site?.whatsapp_number, site?.whatsapp_number_2]
+    .map((number) => number?.trim() || "")
+    .filter((number, index, all) => number && all.indexOf(number) === index);
   const contactItems = [
     site?.primary_phone && { icon: Phone, label: "Phone", value: site.primary_phone, href: phoneUrl(site.primary_phone) },
     site?.secondary_phone && { icon: Phone, label: "Phone", value: site.secondary_phone, href: phoneUrl(site.secondary_phone) },
-    site?.whatsapp_number && { icon: MessageCircle, label: "WhatsApp", value: site.whatsapp_number, href: whatsappUrl(site.whatsapp_number, site.whatsapp_message) },
+    ...whatsappNumbers.map((number) => ({ icon: MessageCircle, label: "WhatsApp", value: number, href: whatsappUrl(number, site?.whatsapp_message ?? "") })),
     site?.email && validEmail(site.email) && { icon: Mail, label: "Email", value: site.email, href: `mailto:${site.email}` },
     site?.address && { icon: MapPin, label: "Address", value: [site.address, site.city_area].filter(Boolean).join(", "), href: site.maps_url },
     site?.maps_url && !site.address && { icon: MapPin, label: "View location", value: "Open Google Maps", href: site.maps_url },
@@ -239,9 +242,6 @@ export default function Home() {
   const openingHoursByDay = new Map(businessHours.map((hours) => [hours.day_of_week, hours]));
   const footerPhone = site?.primary_phone.trim() || "077 272 3940";
   const footerPhoneHref = `tel:${footerPhone.replace(/[^\d+]/g, "")}`;
-  const footerWhatsappUrl = site?.whatsapp_number
-    ? whatsappUrl(site.whatsapp_number, site.whatsapp_message)
-    : "";
   const footerAddress = [site?.address, site?.city_area].filter(Boolean).join(", ");
   const footerMapsUrl = validExternalUrl(site?.maps_url) ? site?.maps_url : "";
 
@@ -420,11 +420,11 @@ export default function Home() {
                     <Phone size={15} aria-hidden />{site.secondary_phone}
                   </a>
                 )}
-                {footerWhatsappUrl && (
-                  <a href={footerWhatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="Contact CK Motors on WhatsApp" className="inline-flex cursor-pointer items-center gap-2 text-green-400 transition-colors hover:text-green-300 hover:underline">
-                    <MessageCircle size={15} aria-hidden />WhatsApp
+                {whatsappNumbers.map((number) => (
+                  <a key={number} href={whatsappUrl(number, site?.whatsapp_message ?? "")} target="_blank" rel="noopener noreferrer" aria-label={`Contact CK Motors on WhatsApp at ${number}`} className="inline-flex cursor-pointer items-center gap-2 text-green-400 transition-colors hover:text-green-300 hover:underline">
+                    <MessageCircle size={15} aria-hidden />{whatsappNumbers.length > 1 ? `WhatsApp ${number}` : "WhatsApp"}
                   </a>
-                )}
+                ))}
                 {site?.email && validEmail(site.email) && (
                   <a href={`mailto:${site.email}`} className="inline-flex cursor-pointer items-center gap-2 text-blue-300 transition-colors hover:text-white hover:underline">
                     <Mail size={15} aria-hidden />{site.email}
