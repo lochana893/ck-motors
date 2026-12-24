@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Eye, EyeOff, ImagePlus, Plus, Save, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Eye, EyeOff, ImagePlus, MousePointerClick, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { MAX_PROMO_BUTTONS, PROMO_BUTTON_HEX, PROMO_BUTTON_STYLES, parsePromoButtons, serializePromoButtons, type PromoButtonStyle } from "@/lib/promotion-buttons";
 
@@ -45,6 +45,13 @@ const blankPromotion = {
   end_date: "",
 };
 
+function formatAdDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
 const PROMO_IMAGE_BUCKET = "gallery-media";
 const PROMO_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PROMO_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -53,7 +60,9 @@ const PROMO_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const BUTTON_ACTIONS = [
   { value: "/register", label: "Open booking page", text: "Book now" },
   { value: "tel:0772723940", label: "Call 077 272 3940", text: "Call now" },
+  { value: "tel:0777258599", label: "Call 077 725 8599", text: "Call now" },
   { value: "https://wa.me/94772723940", label: "WhatsApp 077 272 3940", text: "WhatsApp us" },
+  { value: "https://wa.me/94777258599", label: "WhatsApp 077 725 8599", text: "WhatsApp us" },
   { value: "/#services", label: "Go to Services section", text: "Our services" },
   { value: "/#gallery", label: "Go to Gallery section", text: "View gallery" },
   { value: "/#contact", label: "Go to Contact section", text: "Contact us" },
@@ -66,8 +75,12 @@ type EditableButton = {
   style: PromoButtonStyle;
 };
 
+// Buttons a new ad starts with: booking, call, then WhatsApp.
+const DEFAULT_BUTTON_LINKS = ["/register", "tel:0772723940", "https://wa.me/94772723940"];
+
 function defaultButton(index: number): EditableButton {
-  const preset = BUTTON_ACTIONS[Math.min(index, BUTTON_ACTIONS.length - 1)];
+  const link = DEFAULT_BUTTON_LINKS[Math.min(index, DEFAULT_BUTTON_LINKS.length - 1)];
+  const preset = BUTTON_ACTIONS.find((action) => action.value === link) ?? BUTTON_ACTIONS[0];
   const styles: PromoButtonStyle[] = ["red", "green", "dark"];
   return { action: preset.value, text: preset.text, url: preset.value, style: styles[index] || "red" };
 }
@@ -359,7 +372,38 @@ export default function MarketingAndAuditSection({ isAdmin }: { isAdmin: boolean
           </div>
           <div className="flex gap-2 sm:col-span-2"><button disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-[#087fe8] px-4 py-2 text-xs font-bold disabled:opacity-50">{saving ? "Saving..." : <><Save size={14} /> Save Ad</>}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold">Cancel</button></div>
         </form>}
-        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No ads created yet.</p> : <div className="grid gap-3 md:grid-cols-2">{promotions.map((item) => <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex items-start justify-between gap-3"><div><h4 className="font-bold">{item.title}</h4><p className="mt-1 text-xs text-gray-400">{item.description}</p></div><span className={`admin-status-badge rounded-full border px-2 py-1 text-[9px] ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>{item.image_url && <img src={item.image_url} alt="" className="mt-3 max-h-28 rounded-lg border border-white/10 object-contain" />}<p className="mt-3 text-[10px] text-gray-500">{item.start_date} – {item.end_date}{(() => { const list = parsePromoButtons(item.cta_text, item.cta_url); return list.length ? ` · Buttons: ${list.map((button) => button.text).join(", ")}` : " · No buttons"; })()}</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => startEdit(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">Edit</button><button type="button" onClick={() => void togglePromotion(item)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-bold">{item.is_active ? "Deactivate" : "Activate"}</button><button type="button" onClick={() => void deletePromotion(item)} className="rounded-lg border border-red-900/50 px-3 py-2 text-[10px] font-bold text-red-300"><Trash2 size={13} /></button></div></article>)}</div>}
+        {promotions.length === 0 ? <p className="py-6 text-center text-sm text-gray-500">No ads created yet.</p> : <div className="grid gap-4 xl:grid-cols-2">{promotions.map((item) => {
+          const adButtons = parsePromoButtons(item.cta_text, item.cta_url);
+          return (
+            <article key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d0d0d] shadow-sm sm:flex-row">
+              {item.image_url && (
+                <div className="flex shrink-0 items-center justify-center border-b border-white/10 bg-black/30 p-3 sm:w-48 sm:border-b-0 sm:border-r">
+                  <img src={item.image_url} alt="" className="max-h-60 w-full rounded-lg object-contain" />
+                </div>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <h4 className="line-clamp-2 text-base font-bold leading-snug text-white">{item.title}</h4>
+                  <span className={`admin-status-badge shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold ${item.is_active ? "admin-status-active" : "admin-status-inactive"}`}>{item.is_active ? "Active" : "Inactive"}</span>
+                </div>
+                {item.description?.trim() && (
+                  <p className="mt-2 line-clamp-6 whitespace-pre-line break-words text-xs leading-5 text-gray-400">{item.description.trim().replace(/\n\s*\n+/g, "\n")}</p>
+                )}
+                <div className="mt-auto pt-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500">
+                    <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden /> {formatAdDate(item.start_date)} – {formatAdDate(item.end_date)}</span>
+                    <span className="inline-flex items-center gap-1.5"><MousePointerClick size={13} aria-hidden /> {adButtons.length ? adButtons.map((button) => button.text).join(", ") : "No buttons"}</span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
+                    <button type="button" onClick={() => startEdit(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3.5 py-2 text-xs font-bold"><Pencil size={13} aria-hidden /> Edit</button>
+                    <button type="button" onClick={() => void togglePromotion(item)} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3.5 py-2 text-xs font-bold">{item.is_active ? <><EyeOff size={13} aria-hidden /> Deactivate</> : <><Eye size={13} aria-hidden /> Activate</>}</button>
+                    <button type="button" onClick={() => void deletePromotion(item)} aria-label={`Delete ad: ${item.title}`} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-red-900/50 px-3.5 py-2 text-xs font-bold text-red-400"><Trash2 size={13} aria-hidden /> Delete</button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          );
+        })}</div>}
       </div>
       <div className="rounded-2xl border border-white/10 bg-[#111] p-5 md:p-7">
         <h3 className="font-black">Customer Reviews</h3><p className="mt-1 text-xs text-gray-500">Only approved reviews are shown publicly.</p>
