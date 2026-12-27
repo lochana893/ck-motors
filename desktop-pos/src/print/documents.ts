@@ -23,24 +23,18 @@ export interface Branding {
   logoDataUrl: string;
 }
 
-import { SEHAS_MARK } from "./sehasMark";
-
 const FONT = `"Segoe UI", "Nirmala UI", "Iskoola Pota", Arial, sans-serif`;
 
 /** Developer credit printed at the bottom of every document (not on barcode stickers). */
 export const DEV_CREDIT = "Website & POS by Sehas Solutions · 071 280 0108";
 
-const CREDIT_CSS = `.devcredit{clear:both;display:flex;align-items:center;justify-content:center;gap:7px;margin:14px auto 0;padding-top:8px;border-top:1px solid #dfe5ea;line-height:1.25;break-inside:avoid;page-break-inside:avoid}
-.devcredit img{width:26px;height:26px;flex:none}
-.devcredit .t{text-align:left;font-size:10.5px;color:#4b5563}
-.devcredit b{color:#0b2b5a;font-weight:700}.devcredit b i{font-style:normal;color:#0a8a8f}
-.devcredit .ph{display:block;font-size:11.5px;font-weight:700;color:#0b2b5a;letter-spacing:.4px}
-body[data-paper] .devcredit{border-top:1px dashed #000;gap:5px}
-body[data-paper] .devcredit img{width:22px;height:22px}
-body[data-paper] .devcredit .t,body[data-paper] .devcredit b,body[data-paper] .devcredit b i,body[data-paper] .devcredit .ph{color:#000}
-body[data-paper="58"] .devcredit .t{font-size:9px}body[data-paper="58"] .devcredit .ph{font-size:10px}`;
+const CREDIT_CSS = `.devcredit{clear:both;text-align:center;margin:14px auto 0;padding-top:7px;border-top:1px solid #dfe5ea;font-size:10.5px;color:#4b5563;break-inside:avoid;page-break-inside:avoid}
+.devcredit b{color:#0b2b5a}.devcredit b i{font-style:normal;color:#0a8a8f}.devcredit .ph{font-weight:700;color:#0b2b5a;letter-spacing:.3px;white-space:nowrap}
+body[data-paper] .devcredit{border-top:1px dashed #000;color:#000}
+body[data-paper] .devcredit b,body[data-paper] .devcredit b i,body[data-paper] .devcredit .ph{color:#000}
+body[data-paper="58"] .devcredit{font-size:9px}`;
 
-const CREDIT_HTML = `<div class="devcredit"><img src="${SEHAS_MARK}" alt=""><div class="t">Website &amp; POS by <b>Sehas <i>Solutions</i></b><span class="ph">&#9742; 071 280 0108</span></div></div>`;
+const CREDIT_HTML = `<div class="devcredit">Website &amp; POS by <b>Sehas <i>Solutions</i></b> · <span class="ph">071 280 0108</span></div>`;
 
 function shell(title: string, css: string, body: string, bodyAttrs = "", credit = true): string {
   return `<!doctype html><html><head><meta charset="utf-8">

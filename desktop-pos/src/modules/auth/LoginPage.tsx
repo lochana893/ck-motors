@@ -97,7 +97,7 @@ export function LoginPage({ version }: { version: string }) {
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-subtle">
             <ShieldCheck className="size-3.5" /> Session encrypted on this {deviceWord()} · v{version}
           </p>
-          <div className="mt-4 flex justify-center"><DevCredit /></div>
+          <div className="mt-2 text-center"><DevCredit /></div>
         </div>
       </div>
     </div>
