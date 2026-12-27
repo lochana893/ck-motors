@@ -28,6 +28,16 @@ const bridge: CkBridge = {
     info: () => ipcRenderer.invoke("app:info"),
     log: (level, message) => ipcRenderer.send("app:log", level, message),
     openLogsFolder: () => ipcRenderer.invoke("app:openLogs"),
+    openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
+  },
+  updates: {
+    check: () => ipcRenderer.invoke("updates:check"),
+    install: () => ipcRenderer.invoke("updates:install"),
+    onProgress: (cb) => {
+      const handler = (_e: unknown, p: { received: number; total: number }) => cb({ received: Number(p?.received) || 0, total: Number(p?.total) || 0 });
+      ipcRenderer.on("updates:progress", handler);
+      return () => ipcRenderer.removeListener("updates:progress", handler);
+    },
   },
 };
 

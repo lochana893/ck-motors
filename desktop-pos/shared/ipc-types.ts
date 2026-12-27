@@ -72,6 +72,24 @@ export interface AppInfo {
   encryptionAvailable: boolean;
 }
 
+export interface UpdateInfo {
+  current: string;
+  /** Newest published POS version, or null if none was found. */
+  latest: string | null;
+  available: boolean;
+  notes: string;
+  publishedAt: string | null;
+  /** Download size of this device's installer / APK in bytes (0 if unknown). */
+  size: number;
+  /** false when this device cannot install the update itself (then the release page opens). */
+  canInstall: boolean;
+}
+
+export interface UpdateProgress {
+  received: number;
+  total: number;
+}
+
 export interface ResultOk<T> { ok: true; data: T }
 export interface ResultErr { ok: false; error: string }
 export type IpcResult<T> = ResultOk<T> | ResultErr;
@@ -101,5 +119,13 @@ export interface CkBridge {
     info(): Promise<AppInfo>;
     log(level: "info" | "warn" | "error", message: string): void;
     openLogsFolder(): Promise<void>;
+    /** Opens a WhatsApp chat, the phone dialer (Android) or the release page. Other addresses are refused. */
+    openExternal(url: string): Promise<IpcResult<null>>;
+  };
+  updates: {
+    check(): Promise<IpcResult<UpdateInfo>>;
+    /** Windows: downloads, checks and runs the installer, which restarts the app. Android: downloads the APK in the browser. */
+    install(): Promise<IpcResult<null>>;
+    onProgress(cb: (p: UpdateProgress) => void): () => void;
   };
 }

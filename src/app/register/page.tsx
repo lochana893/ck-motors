@@ -257,9 +257,10 @@ const [showConfirmPassword, setShowConfirmPassword] = useState(false);
             </p>
           </div>
 
-          <p className="mt-5 text-center text-[11px] text-gray-700">
-            © {new Date().getFullYear()} CK Motors. All Rights Reserved. · <SehasCredit />
-          </p>
+          <div className="mt-5 flex flex-col items-center gap-2 text-center text-[11px] text-gray-700">
+            <span>© {new Date().getFullYear()} CK Motors. All Rights Reserved.</span>
+            <SehasCredit />
+          </div>
         </div>
       </section>
     </main>

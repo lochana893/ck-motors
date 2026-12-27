@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { SUPABASE_URL, supabase } from "@/lib/supabase";
 import { friendlyError, isSchemaMissing } from "@/lib/errors";
+import { isNetworkError } from "@/lib/offline";
 import { PERMISSIONS, type Permission } from "@/lib/permissions";
 import type { Profile } from "@/lib/types";
 
@@ -20,6 +21,36 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshPermissions: () => Promise<void>;
+  /** true while the app runs on the saved sign-in because the server cannot be reached */
+  offlineStart: boolean;
+}
+
+// Last successful sign-in details for this device, so the app can open (and bill offline)
+// when it is started without internet. The server still checks everything when sales are sent.
+const AUTH_CACHE = "ck.authCache.v1";
+const AUTH_CACHE_DAYS = 14;
+interface AuthCache { userId: string; profile: Profile; permissions: string[]; fullAdmin: boolean; posReady: boolean; at: string }
+
+function readAuthCache(userId: string): AuthCache | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(AUTH_CACHE) || "null") as AuthCache | null;
+    if (!c || c.userId !== userId || Date.now() - Date.parse(c.at) > AUTH_CACHE_DAYS * 86_400_000) return null;
+    return c;
+  } catch {
+    return null;
+  }
+}
+
+/** The stored session even when its access token has expired (it is refreshed once online). */
+async function storedSession(): Promise<Session | null> {
+  try {
+    const ref = new URL(SUPABASE_URL).hostname.split(".")[0];
+    const raw = await window.ck.session.get(`sb-${ref}-auth-token`);
+    const s = raw ? (JSON.parse(raw) as Session) : null;
+    return s?.user?.id && s.refresh_token ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 const AuthCtx = createContext<AuthState | null>(null);
@@ -51,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<Set<Permission>>(new Set());
   const [posReady, setPosReady] = useState(true);
   const [fullAdmin, setFullAdmin] = useState(false);
+  const [offlineStart, setOfflineStart] = useState(false);
 
   const loadPermissions = useCallback(async (p: Profile) => {
     const { data, error } = await supabase.rpc("pos_my_permissions");
@@ -83,6 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setPermissions(new Set());
         setFullAdmin(false);
+        setOfflineStart(false);
+        try { localStorage.removeItem(AUTH_CACHE); } catch { /* ignore */ }
         return;
       }
       const p = await loadProfile(s.user.id);
@@ -90,19 +124,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await loadPermissions(p);
       setProfile(p);
       setSession(s);
+      setOfflineStart(false);
     },
     [loadPermissions],
   );
+
+  // Save what the app needs to open without internet next time.
+  useEffect(() => {
+    if (!session || !profile || offlineStart) return;
+    try {
+      localStorage.setItem(AUTH_CACHE, JSON.stringify({ userId: session.user.id, profile, permissions: [...permissions], fullAdmin, posReady, at: new Date().toISOString() } satisfies AuthCache));
+    } catch { /* ignore */ }
+  }, [session, profile, permissions, fullAdmin, posReady, offlineStart]);
+
+  /** Opens with the saved sign-in when the server cannot be reached. Returns false if there is none. */
+  const startOffline = useCallback((s: Session): boolean => {
+    const c = readAuthCache(s.user.id);
+    if (!c) return false;
+    setProfile(c.profile);
+    setPermissions(new Set(c.permissions.filter((x): x is Permission => (PERMISSIONS as readonly string[]).includes(x))));
+    setFullAdmin(c.fullAdmin);
+    setPosReady(c.posReady);
+    setSession(s);
+    setOfflineStart(true);
+    window.ck.app.log("warn", "started without internet using the saved sign-in");
+    return true;
+  }, []);
+
+  // Back online after an offline start: load the real profile and permissions again.
+  useEffect(() => {
+    if (!offlineStart) return;
+    let stop = false;
+    const retry = async () => {
+      if (stop) return;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return; // still offline (token not refreshed yet)
+      try {
+        await hydrate(data.session);
+      } catch (err) {
+        if (!isNetworkError(err)) {
+          await supabase.auth.signOut({ scope: "local" });
+          await hydrate(null);
+        }
+      }
+    };
+    window.addEventListener("online", retry);
+    const t = setInterval(() => void retry(), 30_000);
+    return () => {
+      stop = true;
+      window.removeEventListener("online", retry);
+      clearInterval(t);
+    };
+  }, [offlineStart, hydrate]);
 
   useEffect(() => {
     let active = true;
     supabase.auth
       .getSession()
-      .then(async ({ data }) => {
+      .then(async ({ data, error }) => {
         try {
+          if (!data.session && error && isNetworkError(error)) {
+            // Expired token that could not be refreshed without internet.
+            const s = await storedSession();
+            if (s && startOffline(s)) return;
+          }
           await hydrate(data.session);
         } catch (err) {
           window.ck.app.log("warn", `session restore failed: ${(err as Error).message}`);
+          if (data.session && isNetworkError(err) && startOffline(data.session)) return;
+          if (isNetworkError(err)) {
+            // Keep the saved sign-in: the app asks to sign in only because it cannot check it now.
+            await hydrate(null).catch(() => undefined);
+            return;
+          }
           await supabase.auth.signOut({ scope: "local" });
           await hydrate(null);
         }
@@ -120,7 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [hydrate]);
+  }, [hydrate, startOffline]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -159,8 +253,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshPermissions: async () => {
         if (profile) await loadPermissions(profile);
       },
+      offlineStart,
     }),
-    [ready, session, profile, permissions, posReady, fullAdmin, signIn, signOut, loadPermissions],
+    [ready, session, profile, permissions, posReady, fullAdmin, signIn, signOut, loadPermissions, offlineStart],
   );
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;

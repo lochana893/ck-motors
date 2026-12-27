@@ -11,6 +11,7 @@ import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { RequirePermission } from "@/app/Guards";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
+import { UpdateBanner } from "@/components/layout/Updates";
 import { Spinner } from "@/components/ui/Display";
 import { LoginPage } from "@/modules/auth/LoginPage";
 import { ConnectionSetup } from "@/modules/auth/ConnectionSetup";
@@ -23,6 +24,7 @@ import { QuotationsPage } from "@/modules/quotations/QuotationsPage";
 import { WorkshopPage } from "@/modules/workshop/WorkshopPage";
 import { BookingsPage } from "@/modules/bookings/BookingsPage";
 import { useBookingAlerts } from "@/app/useBookingAlerts";
+import { RemindersPage } from "@/modules/reminders/RemindersPage";
 import { CustomersPage } from "@/modules/customers/CustomersPage";
 import { VehiclesPage } from "@/modules/vehicles/VehiclesPage";
 import { InventoryPage } from "@/modules/inventory/InventoryPage";
@@ -44,6 +46,7 @@ const PAGES: Record<string, ComponentType> = {
   "/quotations": QuotationsPage,
   "/bookings": BookingsPage,
   "/workshop": WorkshopPage,
+  "/reminders": RemindersPage,
   "/customers": CustomersPage,
   "/vehicles": VehiclesPage,
   "/inventory": InventoryPage,
@@ -98,6 +101,7 @@ function Shell() {
           <Sidebar version={version} mobileOpen={drawer} onClose={() => setDrawer(false)} />
           <div className="flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)] md:pt-0">
             <Topbar onMenu={() => setDrawer(true)} />
+            <UpdateBanner />
             <main className="min-h-0 flex-1 overflow-y-auto">
               <ErrorBoundary>
                 <Routes>

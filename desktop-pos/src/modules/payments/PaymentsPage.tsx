@@ -1,5 +1,11 @@
 import { useMemo, useState } from "react";
-import { Download, HandCoins } from "lucide-react";
+import { Download, FileDown, HandCoins, MessageCircle, Pencil, Phone, Printer } from "lucide-react";
+import { useSettings } from "@/context/SettingsContext";
+import { useToast } from "@/context/ToastContext";
+import { usePrint } from "@/print/usePrint";
+import { statementHtml } from "@/print/documents";
+import { DEFAULT_TEMPLATES, callPhone, canCall, fillTemplate, loadTemplate, openWhatsApp, saveTemplate, waNumber } from "@/lib/whatsapp";
+import { TemplateModal } from "../reminders/RemindersPage";
 import { useAuth } from "@/context/AuthContext";
 import { useAsync } from "@/hooks/useAsync";
 import { profilesByIds } from "@/lib/api";
@@ -16,6 +22,15 @@ import { DateRangePicker, Toolbar, presetRange, type DateRange } from "@/compone
 import { RecordPaymentModal, SaleDetailModal, SaleStatusBadge } from "../sales/SaleActions";
 
 type Tab = "received" | "outstanding";
+type OutRow = Sale & { customerLabel: string; ageDays: number };
+interface CustomerGroup {
+  key: string;
+  name: string;
+  phone: string | null;
+  invoices: OutRow[];
+  balance: number;
+  oldest: number;
+}
 type PayRow = Payment & { sale: { invoice_number: string; customer_name: string | null; customer_id: string | null } | null; customerLabel: string; by: string };
 
 export function PaymentsPage() {
@@ -25,6 +40,12 @@ export function PaymentsPage() {
   const [method, setMethod] = useState("");
   const [saleId, setSaleId] = useState<string | null>(null);
   const [paying, setPaying] = useState<Sale | null>(null);
+  const [view, setView] = useState<"invoice" | "customer">("customer");
+  const [template, setTemplate] = useState(() => loadTemplate("payment"));
+  const [editOpen, setEditOpen] = useState(false);
+  const toast = useToast();
+  const { business } = useSettings();
+  const { print, pdf, branding } = usePrint();
 
   const payments = useAsync(async () => {
     const { gte, lt } = lkRangeToUtc(range.from, range.to);
@@ -42,8 +63,46 @@ export function PaymentsPage() {
   const outstanding = useAsync(async () => {
     const rows = throwIfError(await supabase.from("pos_sales").select("*").in("status", ["unpaid", "partial"]).gt("balance", 0).order("created_at").limit(2000)) as Sale[];
     const people = await profilesByIds(rows.map((r) => r.customer_id ?? ""));
-    return rows.map((r) => ({ ...r, customerLabel: (r.customer_id ? people.get(r.customer_id)?.full_name : r.customer_name) || "Walk-in", ageDays: Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86_400_000) }));
+    return rows.map<OutRow>((r) => ({
+      ...r,
+      customer_phone: r.customer_phone || (r.customer_id ? people.get(r.customer_id)?.phone ?? null : null),
+      customerLabel: (r.customer_id ? people.get(r.customer_id)?.full_name : r.customer_name) || "Walk-in",
+      ageDays: Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86_400_000),
+    }));
   }, []);
+
+  // One row per customer: registered customers by account, walk-ins by phone number (or name).
+  const groups = useMemo<CustomerGroup[]>(() => {
+    const map = new Map<string, CustomerGroup>();
+    for (const r of outstanding.data ?? []) {
+      const phoneKey = waNumber(r.customer_phone);
+      const key = r.customer_id ? `c:${r.customer_id}` : phoneKey ? `p:${phoneKey}` : `n:${(r.customer_name ?? "").trim().toLowerCase() || r.id}`;
+      const g = map.get(key) ?? { key, name: r.customerLabel, phone: r.customer_phone, invoices: [], balance: 0, oldest: 0 };
+      g.invoices.push(r);
+      g.balance = round2(g.balance + num(r.balance));
+      g.oldest = Math.max(g.oldest, r.ageDays);
+      if (!g.phone && r.customer_phone) g.phone = r.customer_phone;
+      map.set(key, g);
+    }
+    return [...map.values()].sort((a, b) => b.oldest - a.oldest || b.balance - a.balance);
+  }, [outstanding.data]);
+
+  const paymentMessage = (g: CustomerGroup) =>
+    fillTemplate(template, {
+      name: g.name === "Walk-in" ? "Customer" : g.name,
+      amount: money(g.balance),
+      count: g.invoices.length,
+      invoices: g.invoices.map((i) => `${i.invoice_number} (${fmtDate(i.created_at)}): ${money(i.balance)}`).join(", "),
+      business: business.name || "CK Motors",
+      phone: business.phone,
+    });
+
+  const remind = async (g: CustomerGroup) => {
+    const err = await openWhatsApp(g.phone, paymentMessage(g));
+    if (err) toast.error(err);
+    else toast.success(`WhatsApp opened for ${g.name}. Press Send in WhatsApp.`);
+  };
+  const statement = (g: CustomerGroup) => statementHtml({ name: g.name, phone: g.phone, invoices: g.invoices }, branding);
 
   const byMethod = useMemo(() => {
     const m: Record<PayMethod, number> = { cash: 0, card: 0, bank_transfer: 0 };
@@ -55,7 +114,7 @@ export function PaymentsPage() {
   const owed = round2((outstanding.data ?? []).reduce((s, r) => s + num(r.balance), 0));
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       <PageHeader
         title="Income & Payments"
         subtitle="Money received against POS invoices, refunds, and invoices that still have a balance to collect."
@@ -73,7 +132,7 @@ export function PaymentsPage() {
           ])}>Export CSV</Button>
         )}
       />
-      <div className="mb-4 grid grid-cols-5 gap-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <StatCard label="Net received" value={money(net)} tone="ok" hint={`${range.from} → ${range.to}`} />
         <StatCard label="Cash" value={money(byMethod.cash)} />
         <StatCard label="Card" value={money(byMethod.card)} />
@@ -108,6 +167,44 @@ export function PaymentsPage() {
           />
         </Card>
       ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Tabs<"invoice" | "customer"> value={view} onChange={setView} tabs={[{ key: "customer", label: `By customer (${groups.length})` }, { key: "invoice", label: "By invoice" }]} />
+            <div className="flex-1" />
+            <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEditOpen(true)}>Edit reminder message</Button>
+          </div>
+          {view === "customer" ? (
+            <Card padded={false}>
+              <DataTable
+                rows={outstanding.data ? groups : undefined}
+                loading={outstanding.loading}
+                error={outstanding.error}
+                onRetry={outstanding.reload}
+                rowKey={(g) => g.key}
+                onRowClick={(g) => (g.invoices.length === 1 ? setSaleId(g.invoices[0]!.id) : setView("invoice"))}
+                empty={<EmptyState title="Nothing outstanding" message="Every POS invoice is fully paid." />}
+                columns={[
+                  { key: "c", header: "Customer", cell: (g) => <div><div className="font-semibold">{g.name}</div><div className={waNumber(g.phone) ? "text-xs text-muted" : "text-xs text-bad"}>{g.phone || "No phone number"}</div></div> },
+                  { key: "n", header: "Invoices", cell: (g) => <div><div>{g.invoices.length}</div><div className="max-w-60 truncate text-xs text-muted">{g.invoices.map((i) => i.invoice_number).join(", ")}</div></div> },
+                  { key: "age", header: "Oldest", cell: (g) => <Badge tone={g.oldest > 30 ? "bad" : g.oldest > 7 ? "warn" : "neutral"}>{g.oldest} days</Badge> },
+                  { key: "b", header: "Balance due", align: "right", cell: (g) => <span className="font-semibold text-brand">{money(g.balance)}</span> },
+                  {
+                    key: "x",
+                    header: "",
+                    align: "right",
+                    cell: (g) => (
+                      <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <Button size="sm" variant="success" icon={<MessageCircle className="size-3.5" />} disabled={!waNumber(g.phone)} title={waNumber(g.phone) ? "Send a payment reminder on WhatsApp" : "No valid phone number"} onClick={() => void remind(g)}>Remind</Button>
+                        {canCall() && <Button size="sm" icon={<Phone className="size-3.5" />} disabled={!waNumber(g.phone)} onClick={() => void callPhone(g.phone).then((e) => e && toast.error(e))}>Call</Button>}
+                        <Button size="sm" icon={<Printer className="size-3.5" />} title="Print a statement of all unpaid invoices" onClick={() => void print(statement(g), "a4")}>Statement</Button>
+                        <Button size="sm" variant="ghost" icon={<FileDown className="size-3.5" />} title="Save the statement as PDF (to send on WhatsApp / email)" onClick={() => void pdf(statement(g), "a4", `Statement-${g.name.replace(/[^A-Za-z0-9]+/g, "-").slice(0, 40) || "customer"}.pdf`)}>PDF</Button>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </Card>
+          ) : (
         <Card padded={false}>
           <DataTable
             rows={outstanding.data}
@@ -130,8 +227,19 @@ export function PaymentsPage() {
             ]}
           />
         </Card>
+                )}
+        </>
       )}
       <SaleDetailModal saleId={saleId} onClose={() => setSaleId(null)} onChanged={() => { payments.reload(); outstanding.reload(); }} />
+      <TemplateModal
+        key={editOpen ? "open" : "closed"}
+        open={editOpen}
+        value={template}
+        defaultText={DEFAULT_TEMPLATES.payment}
+        help="{name} customer · {amount} balance due · {count} number of invoices · {invoices} invoice list · {business} business name · {phone} your phone"
+        onClose={() => setEditOpen(false)}
+        onSave={(t) => { saveTemplate("payment", t); setTemplate(loadTemplate("payment")); setEditOpen(false); toast.success("Message saved on this device"); }}
+      />
       {paying && <RecordPaymentModal open sale={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); payments.reload(); outstanding.reload(); }} />}
     </div>
   );

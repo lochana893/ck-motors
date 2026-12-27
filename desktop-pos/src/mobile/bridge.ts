@@ -14,6 +14,8 @@ import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { Share } from "@capacitor/share";
 import { validateConnection } from "../../shared/connection";
+import { isAllowedExternalUrl } from "../../shared/external";
+import { RELEASES_API, compareVersions, newestPosRelease, type ParsedRelease } from "../../shared/updates";
 import type {
   AdminUsersRequest,
   AdminUsersResponse,
@@ -24,6 +26,7 @@ import type {
   PdfRequest,
   PrintRequest,
   SaveTextRequest,
+  UpdateInfo,
 } from "../../shared/ipc-types";
 
 interface CkNativePlugin {
@@ -31,6 +34,7 @@ interface CkNativePlugin {
   secureSet(o: { key: string; value: string }): Promise<void>;
   secureRemove(o: { key: string }): Promise<void>;
   printHtml(o: { html: string; jobName: string; mode: "receipt" | "a4" }): Promise<void>;
+  openUrl(o: { url: string }): Promise<void>;
 }
 const CkNative = registerPlugin<CkNativePlugin>("CkNative");
 
@@ -157,6 +161,25 @@ async function callWebsiteUsersApi(req: AdminUsersRequest): Promise<AdminUsersRe
   throw new Error("The website redirected too many times. Check the website address in Settings.");
 }
 
+async function fetchRelease(): Promise<ParsedRelease | null> {
+  const res = await CapacitorHttp.request({
+    url: RELEASES_API,
+    method: "GET",
+    headers: { Accept: "application/vnd.github+json" },
+    connectTimeout: 20_000,
+    readTimeout: 20_000,
+    responseType: "json",
+  });
+  if (res.status === 403 || res.status === 429) throw new Error("Too many update checks from this internet connection. Try again in an hour.");
+  if (res.status !== 200) throw new Error(`Could not check for updates (HTTP ${res.status}).`);
+  const data: unknown = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
+  return newestPosRelease(data);
+}
+
+async function currentVersion(): Promise<string> {
+  return (await App.getInfo().catch(() => null))?.version ?? "0.0.0";
+}
+
 export function createMobileBridge(): CkBridge {
   return {
     session: {
@@ -249,6 +272,52 @@ export function createMobileBridge(): CkBridge {
       },
       async openLogsFolder() {
         /* no log folder on Android */
+      },
+      async openExternal(url) {
+        try {
+          if (!isAllowedExternalUrl(url, true)) throw new Error("This link cannot be opened.");
+          await CkNative.openUrl({ url });
+          return ok(null);
+        } catch (e) {
+          return fail(e);
+        }
+      },
+    },
+    updates: {
+      async check() {
+        try {
+          const current = await currentVersion();
+          const rel = await fetchRelease();
+          const available = Boolean(rel && compareVersions(rel.version, current) > 0);
+          const info: UpdateInfo = {
+            current,
+            latest: rel?.version ?? null,
+            available,
+            notes: rel?.notes ?? "",
+            publishedAt: rel?.publishedAt ?? null,
+            size: rel?.apk?.size ?? 0,
+            canInstall: available && Boolean(rel?.apk),
+          };
+          return ok(info);
+        } catch (e) {
+          return fail(e);
+        }
+      },
+      async install() {
+        // Android does not let an app replace itself silently: the APK downloads in the
+        // browser, then the user taps it to install (data and sign-in are kept).
+        try {
+          const rel = await fetchRelease();
+          if (!rel?.apk) throw new Error("This release has no Android app.");
+          if (!isAllowedExternalUrl(rel.apk.url, false)) throw new Error("Unexpected download address.");
+          await CkNative.openUrl({ url: rel.apk.url });
+          return ok(null);
+        } catch (e) {
+          return fail(e);
+        }
+      },
+      onProgress() {
+        return () => {};
       },
     },
   };

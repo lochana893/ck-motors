@@ -8,9 +8,18 @@ import { NAV, canSee } from "@/app/nav";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import { initials, titleCase } from "@/lib/format";
+import { unsentCountFor } from "@/lib/offline";
+import { ConfirmDialog } from "@/components/ui/Modal";
 
 export function Sidebar({ version, mobileOpen = false, onClose }: { version: string; mobileOpen?: boolean; onClose?: () => void }) {
-  const { can, isAdmin, isLimitedAdmin, profile, signOut, posReady } = useAuth();
+  const { can, isAdmin, isLimitedAdmin, profile, signOut, posReady, session } = useAuth();
+  const [unsentWarn, setUnsentWarn] = useState(0);
+  const askSignOut = () => {
+    // Offline sales are sent only while their cashier is signed in, so warn before leaving.
+    const n = unsentCountFor(session?.user.id);
+    if (n > 0) setUnsentWarn(n);
+    else void signOut();
+  };
   const { device, updateDevice } = useSettings();
   // The collapsed rail is a desktop option; the phone drawer always shows labels.
   const collapsed = Boolean(device?.sidebarCollapsed) && !mobileOpen;
@@ -92,7 +101,7 @@ export function Sidebar({ version, mobileOpen = false, onClose }: { version: str
             </button>
           )}
           {!collapsed && (
-            <button onClick={() => void signOut()} className="rounded p-1.5 text-white/50 hover:bg-side-3 hover:text-white" title="Sign out" aria-label="Sign out">
+            <button onClick={askSignOut} className="rounded p-1.5 text-white/50 hover:bg-side-3 hover:text-white" title="Sign out" aria-label="Sign out">
               <LogOut className="size-4" />
             </button>
           )}
@@ -111,6 +120,19 @@ export function Sidebar({ version, mobileOpen = false, onClose }: { version: str
       </div>
     </aside>
     <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+    <ConfirmDialog
+      open={unsentWarn > 0}
+      title="Sales not sent yet"
+      message={<>
+        <b>{unsentWarn} {unsentWarn === 1 ? "sale" : "sales"}</b> made without internet {unsentWarn === 1 ? "has" : "have"} not been sent to the system yet.
+        They stay saved on this device and are sent the next time <b>you</b> sign in here with internet.
+        To send them now, connect to the internet and wait until the top bar shows “all sent”.
+      </>}
+      confirmLabel="Sign out anyway"
+      danger
+      onConfirm={() => { setUnsentWarn(0); void signOut(); }}
+      onClose={() => setUnsentWarn(0)}
+    />
     </>
   );
 }

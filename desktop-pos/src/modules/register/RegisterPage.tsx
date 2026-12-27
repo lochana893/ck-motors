@@ -1,13 +1,17 @@
 import { useMemo, useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, Banknote, Lock, LockOpen, Printer, FileDown, Calculator } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Banknote, Lock, LockOpen, MessageCircle, Printer, FileDown, Calculator } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { summaryMessage } from "@/lib/messages";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
 import { loadRegisterSummary, profilesByIds } from "@/lib/api";
 import { throwIfError } from "@/lib/errors";
 import { fmtDateTime, money, num, round2, titleCase } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
+import { pendingForSession } from "@/lib/offline";
 import type { RegisterSession, RegisterSummary } from "@/lib/types";
 import { PAY_METHOD_LABEL } from "@/lib/types";
 import { usePrint } from "@/print/usePrint";
@@ -28,6 +32,8 @@ export function RegisterPage() {
   const [moveType, setMoveType] = useState<"cash_in" | "cash_out" | null>(null);
   const [closing, setClosing] = useState(false);
   const [zView, setZView] = useState<RegisterSummary | null>(null);
+  const [waSummary, setWaSummary] = useState<RegisterSummary | null>(null);
+  const { business } = useSettings();
   const [tick, setTick] = useState(0);
 
   const summary = useAsync(async () => (session ? loadRegisterSummary(session.id) : null), [session?.id, tick]);
@@ -103,6 +109,7 @@ export function RegisterPage() {
                 <Button disabled={!can("cash_movements")} icon={<ArrowDownCircle className="size-4 text-ok" />} onClick={() => setMoveType("cash_in")}>Cash in</Button>
                 <Button disabled={!can("cash_movements")} icon={<ArrowUpCircle className="size-4 text-bad" />} onClick={() => setMoveType("cash_out")}>Cash out / paid out</Button>
                 <Button disabled={!summary.data} icon={<Printer className="size-4" />} onClick={() => summary.data && void printZ(summary.data, "receipt")}>Print X report</Button>
+                <Button disabled={!summary.data} icon={<MessageCircle className="size-4" />} onClick={() => summary.data && setWaSummary(summary.data)}>Send X report on WhatsApp</Button>
                 <Button variant="primary" disabled={!can("close_register")} icon={<Lock className="size-4" />} onClick={() => setClosing(true)}>Close register</Button>
               </div>
             </Card>
@@ -177,6 +184,7 @@ export function RegisterPage() {
         subtitle={zView ? `${zView.register_name} · ${fmtDateTime(zView.opened_at)}` : ""}
         footer={zView && (
           <>
+            <Button className="mr-auto" icon={<MessageCircle className="size-4" />} onClick={() => setWaSummary(zView)}>Send on WhatsApp</Button>
             <Button icon={<FileDown className="size-4" />} onClick={() => void pdf(zReportHtml(zView, branding, "a4"), "a4", `Z-report-${zView.opened_at.slice(0, 10)}.pdf`)}>Save PDF</Button>
             <Button icon={<Printer className="size-4" />} onClick={() => void printZ(zView, "a4")}>Print A4</Button>
             <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => void printZ(zView, "receipt")}>Print receipt</Button>
@@ -185,6 +193,15 @@ export function RegisterPage() {
       >
         {zView && <ZSummary z={zView} />}
       </Modal>
+      <WhatsAppModal
+        key={waSummary ? `wa-${waSummary.session_id}-${waSummary.status}` : "wa-closed"}
+        open={Boolean(waSummary)}
+        title="Send the register report on WhatsApp"
+        subtitle="For example to the owner"
+        pickContact
+        text={waSummary ? summaryMessage(waSummary, business) : ""}
+        onClose={() => setWaSummary(null)}
+      />
     </div>
   );
 }
@@ -288,7 +305,9 @@ function CloseRegisterModal({ open, session, expected, onClose, onClosed }: { op
     [counts, manual, useCounter],
   );
   const variance = round2(counted - num(expected));
+  const pending = open ? pendingForSession(session.id) : [];
   const submit = useSubmit(async () => {
+    if (pendingForSession(session.id).length) throw new Error("Sales saved without internet for this register have not been sent yet. Connect to the internet and wait until “Offline sales” shows them as sent, then close the register.");
     if (Math.abs(variance) > 0.001 && notes.trim().length < 3) throw new Error("There is a cash difference. Add a note explaining it.");
     const z = throwIfError(await supabase.rpc("pos_close_register", { p_session_id: session.id, p_counted_cash: counted, p_notes: notes.trim() || null })) as RegisterSummary;
     onClosed(z);
@@ -303,7 +322,12 @@ function CloseRegisterModal({ open, session, expected, onClose, onClosed }: { op
       subtitle="Count the cash in the drawer. The difference is recorded on the Z report."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={submit.busy} icon={<Lock className="size-4" />} onClick={() => void submit.run()}>Close register</Button></>}
     >
-      <div className="grid grid-cols-[1fr_260px] gap-6">
+      {pending.length > 0 && (
+        <p className="mb-4 rounded-md bg-warn-bg px-3 py-2 text-sm text-warn">
+          {pending.length} sale{pending.length === 1 ? " was" : "s were"} saved on this device without internet and {pending.length === 1 ? "is" : "are"} not sent yet. Their cash is not in “Expected cash” until they are sent. Close the register after they are sent.
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_260px]">
         <div>
           <div className="mb-3 flex items-center justify-between">
             <span className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4" /> Cash count</span>

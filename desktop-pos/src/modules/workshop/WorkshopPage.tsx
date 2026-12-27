@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ClipboardPlus, Plus, Receipt, Trash2, Wrench } from "lucide-react";
+import { ClipboardPlus, MessageCircle, Plus, Receipt, Trash2, Wrench } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { readyMessage } from "@/lib/messages";
 import { useAsync, useDebounced, useSubmit } from "@/hooks/useAsync";
 import { billedServiceRecordIds, listTechnicians, profilesByIds, vehiclesByIds } from "@/lib/api";
 import { throwIfError } from "@/lib/errors";
@@ -220,6 +223,8 @@ function JobCardModal({ id, technicians, onClose, onChanged }: { id: string | nu
   const { can } = useAuth();
   const [tick, setTick] = useState(0);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
+  const { business } = useSettings();
   const data = useAsync(async () => {
     if (!id) return null;
     const card = throwIfError(await supabase.from("job_cards").select("*").eq("id", id).single()) as JobCard;
@@ -256,7 +261,8 @@ function JobCardModal({ id, technicians, onClose, onChanged }: { id: string | nu
     throwIfError(
       await supabase.from("job_cards").update({ status, assigned_technician_id: tech || null, inspection_notes: inspection.trim() || null }).eq("id", data.data.card.id),
     );
-    toast.success("Job card updated");
+    const nowReady = status === "ready" && data.data.card.status !== "ready";
+    toast.success(nowReady ? "Job card updated. Press “Tell customer: ready” to send a WhatsApp message." : "Job card updated");
     setTick((t) => t + 1);
     onChanged();
   });
@@ -275,6 +281,9 @@ function JobCardModal({ id, technicians, onClose, onChanged }: { id: string | nu
         footer={d && (
           <>
             <Button icon={<Plus className="size-4" />} onClick={() => setRecordOpen(true)} className="mr-auto">Record service work</Button>
+            {d.card.status === "ready" && (
+              <Button variant="success" icon={<MessageCircle className="size-4" />} onClick={() => setWaOpen(true)}>Tell customer: ready</Button>
+            )}
             <Button variant="primary" disabled={!dirty} loading={save.busy} onClick={() => void save.run()}>Save changes</Button>
           </>
         )}
@@ -350,6 +359,17 @@ function JobCardModal({ id, technicians, onClose, onChanged }: { id: string | nu
         )}
         {save.error && <p className="mt-3 text-sm text-bad">{save.error}</p>}
       </Modal>
+      {d && (
+        <WhatsAppModal
+          key={waOpen ? `wa-${d.card.id}` : "wa-closed"}
+          open={waOpen}
+          title="Tell the customer the vehicle is ready"
+          subtitle={`${d.vehicle?.registration_number ?? ""} · ${d.customer?.full_name ?? ""}`}
+          phone={d.customer?.phone ?? ""}
+          text={readyMessage(d.card, d.customer, d.vehicle, business)}
+          onClose={() => setWaOpen(false)}
+        />
+      )}
       {d && (
         <ServiceRecordModal
           open={recordOpen}

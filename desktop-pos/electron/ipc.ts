@@ -8,6 +8,8 @@ import { readDeviceSettings, writeDeviceSettings } from "./device-settings";
 import { log, logFilePath } from "./logger";
 import { listPrinters, printHtml, saveHtmlAsPdf } from "./printing";
 import { secureGet, secureRemove, secureSet } from "./secure-store";
+import { checkForUpdate, installUpdate } from "./updater";
+import { isAllowedExternalUrl } from "../shared/external";
 
 // Every channel validates its input with zod and only answers the app's own window.
 
@@ -271,6 +273,33 @@ export function registerIpc() {
   ipcMain.handle("app:openLogs", async (event) => {
     assertTrustedSender(event);
     await shell.openPath(path.dirname(logFilePath()));
+  });
+  ipcMain.handle("app:openExternal", async (event, url: unknown) => {
+    assertTrustedSender(event);
+    try {
+      if (!isAllowedExternalUrl(url, false)) throw new Error("This link cannot be opened.");
+      await shell.openExternal(url);
+      return { ok: true, data: null };
+    } catch (error) {
+      return errorResult(error);
+    }
+  });
+  ipcMain.handle("updates:check", async (event) => {
+    assertTrustedSender(event);
+    try {
+      return { ok: true, data: await checkForUpdate() };
+    } catch (error) {
+      return errorResult(error);
+    }
+  });
+  ipcMain.handle("updates:install", async (event) => {
+    assertTrustedSender(event);
+    try {
+      await installUpdate(mainWindow!);
+      return { ok: true, data: null };
+    } catch (error) {
+      return errorResult(error);
+    }
   });
   ipcMain.on("app:log", (event, level: unknown, message: unknown) => {
     try {

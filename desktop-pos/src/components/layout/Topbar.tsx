@@ -10,6 +10,7 @@ import { pgSafe, searchParts } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import type { Part } from "@/lib/types";
 import { money } from "@/lib/format";
+import { OfflineSalesIndicator } from "./OfflineSales";
 
 interface Hit { key: string; kind: "invoice" | "customer" | "vehicle" | "part"; title: string; detail: string; path: string }
 
@@ -165,6 +166,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           <span className="hidden sm:inline">{reg ? `${regName ?? "Register"} open` : "Register closed"}</span>
         </button>
       )}
+      {posReady && <OfflineSalesIndicator />}
       <span className={clsx("items-center gap-1.5 text-xs", online ? "hidden text-muted md:flex" : "flex font-semibold text-bad")} title={online ? "Online" : "Offline"}>
         {online ? <Wifi className="size-4" /> : <WifiOff className="size-4" />}
         {!online && "Offline"}

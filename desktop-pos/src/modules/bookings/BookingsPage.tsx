@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CalendarCheck, CalendarClock, CarFront, CheckCircle2, Wrench, XCircle } from "lucide-react";
+import { CalendarCheck, CalendarClock, CarFront, CheckCircle2, MessageCircle, Wrench, XCircle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { bookingMessage } from "@/lib/messages";
 import { useAsync, useDebounced, useSubmit } from "@/hooks/useAsync";
 import { listTechnicians, profilesByIds, vehiclesByIds } from "@/lib/api";
 import { throwIfError } from "@/lib/errors";
@@ -180,6 +183,8 @@ export function BookingDetail({ id, onClose, onChanged }: { id: string | null; o
   const [status, setStatus] = useState("");
   const [rescheduling, setRescheduling] = useState(false);
   const [checkIn, setCheckIn] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
+  const { business } = useSettings();
   const techs = useAsync(listTechnicians, []);
 
   const data = useAsync(async () => {
@@ -223,6 +228,7 @@ export function BookingDetail({ id, onClose, onChanged }: { id: string | null; o
             {!final && <Button className="mr-auto" variant="ghost" icon={<XCircle className="size-4" />} loading={setBookingStatus.busy} onClick={() => void setBookingStatus.run("cancelled", `Cancel booking ${b.booking_reference}? The customer will be notified.`)}>Cancel booking</Button>}
             {!final && !b.job && <Button icon={<CalendarClock className="size-4" />} onClick={() => setRescheduling(true)}>Reschedule</Button>}
             {b.status === "pending" && <Button variant="success" icon={<CheckCircle2 className="size-4" />} loading={setBookingStatus.busy} onClick={() => void setBookingStatus.run("confirmed")}>Confirm booking</Button>}
+            {b.status === "confirmed" && <Button icon={<MessageCircle className="size-4" />} onClick={() => setWaOpen(true)}>WhatsApp confirmation</Button>}
             {b.job
               ? <Button variant="primary" icon={<Wrench className="size-4" />} onClick={() => navigate(`/workshop?open=${b.job!.id}`)}>Open job card {b.job.job_card_number}</Button>
               : !final && b.customer && b.vehicle && <Button variant="primary" icon={<CarFront className="size-4" />} onClick={() => setCheckIn(true)}>Vehicle arrived → job card</Button>}
@@ -273,6 +279,17 @@ export function BookingDetail({ id, onClose, onChanged }: { id: string | null; o
         )}
       </Modal>
       <RescheduleModal booking={rescheduling ? b ?? null : null} onClose={() => setRescheduling(false)} onSaved={() => { setRescheduling(false); refresh(); }} />
+      {b && (
+        <WhatsAppModal
+          key={waOpen ? `wa-${b.id}-${b.booking_date}-${b.booking_time}` : "wa-closed"}
+          open={waOpen}
+          title={`Send booking ${b.booking_reference} confirmation`}
+          subtitle={b.customer?.full_name ?? undefined}
+          phone={b.customer?.phone ?? ""}
+          text={bookingMessage(b, fmtTime(b.booking_time), b.customer, b.vehicle, business)}
+          onClose={() => setWaOpen(false)}
+        />
+      )}
       <CreateJobCardModal
         open={checkIn && Boolean(b?.customer && b?.vehicle)}
         technicians={techs.data ?? []}
