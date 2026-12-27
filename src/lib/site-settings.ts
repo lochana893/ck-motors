@@ -9,6 +9,7 @@ export type SiteSettings = {
   primary_phone: string;
   secondary_phone: string;
   whatsapp_number: string;
+  whatsapp_number_2: string;
   email: string;
   maps_url: string;
   opening_hours: string;
@@ -35,6 +36,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   primary_phone: "",
   secondary_phone: "",
   whatsapp_number: "",
+  whatsapp_number_2: "",
   email: "",
   maps_url: "",
   opening_hours: "",
@@ -133,6 +135,18 @@ export async function saveSiteSettings(
 
   if (row.id === undefined || row.id === null) {
     throw new Error("The existing website settings row has no usable identifier.");
+  }
+
+  const missingColumns = SITE_SETTING_KEYS.filter(
+    (key) =>
+      key !== "maps_url" &&
+      !Object.prototype.hasOwnProperty.call(row, key) &&
+      settings[key] !== DEFAULT_SITE_SETTINGS[key],
+  );
+  if (missingColumns.length > 0) {
+    throw new Error(
+      `Can't save ${missingColumns.join(", ")}: the website_settings table has no column for it yet. Run the latest Supabase migration first.`,
+    );
   }
 
   const payload = Object.fromEntries(

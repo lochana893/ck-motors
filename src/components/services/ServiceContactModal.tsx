@@ -74,10 +74,11 @@ export default function ServiceContactModal({
   const ServiceIcon = resolveServiceIcon(service.icon_name);
   const resolvedPrimary = settings?.primary_phone?.trim() || DEFAULT_PRIMARY_PHONE;
   const resolvedSecondary = settings?.secondary_phone?.trim() || DEFAULT_SECONDARY_PHONE;
-  const whatsappNumber = settings?.whatsapp_number?.trim() || "";
+  const whatsappNumbers = [settings?.whatsapp_number, settings?.whatsapp_number_2]
+    .map((number) => number?.trim() || "")
+    .filter((number, index, all) => number && all.indexOf(number) === index);
   const showRealPrice = Boolean(priceLabel) && priceLabel !== "Price on request";
   const whatsappMessage = `Hello CK Motors, I would like to know the price and details for ${service.name}.${showRealPrice ? ` Displayed price: ${priceLabel}` : ""}`;
-  const whatsappHref = whatsappNumber ? whatsappUrl(whatsappNumber, whatsappMessage) : "";
   const durationLabel = formatDurationMinutes(service.estimated_duration_minutes);
   const workshopStatus = getWorkshopStatus(businessHours, blockedDates);
 
@@ -207,17 +208,19 @@ export default function ServiceContactModal({
             </div>
           ))}
 
-          {whatsappHref && (
+          {whatsappNumbers.map((number) => (
             <a
-              href={whatsappHref}
+              key={number}
+              href={whatsappUrl(number, whatsappMessage)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => trackPublicEvent("service_whatsapp_clicked", { serviceId: service.id, serviceName: service.name })}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-base font-bold text-white transition hover:bg-[#1ebe5a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
             >
-              <MessageCircle size={18} className="text-white" aria-hidden /> WhatsApp CK Motors
+              <MessageCircle size={18} className="text-white" aria-hidden />{" "}
+              {whatsappNumbers.length > 1 ? `WhatsApp ${formatPhoneDisplay(number)}` : "WhatsApp CK Motors"}
             </a>
-          )}
+          ))}
 
           <Link
             href={bookingHref}

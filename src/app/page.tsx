@@ -2,6 +2,9 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
+import ChristmasSnow from "@/components/ChristmasSnow";
+import PromoPopup from "@/components/PromoPopup";
+import { isExternalLink, parsePromoButtons } from "@/lib/promotion-buttons";
 import { createElement, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -65,6 +68,7 @@ type Promotion = {
   end_date: string;
   cta_text: string;
   cta_url: string | null;
+  created_at: string | null;
 };
 type PublicReview = { id: string; customer_name: string; rating: number; review: string; created_at: string };
 
@@ -134,7 +138,7 @@ export default function Home() {
           .order("created_at", { ascending: false }),
         supabase
           .from("promotions")
-          .select("id, title, description, image_url, start_date, end_date, cta_text, cta_url")
+          .select("id, title, description, image_url, start_date, end_date, cta_text, cta_url, created_at")
           .eq("is_active", true)
           .lte("start_date", new Date().toISOString().slice(0, 10))
           .gte("end_date", new Date().toISOString().slice(0, 10))
@@ -222,10 +226,13 @@ export default function Home() {
   }, [supabase]);
 
   const site = settings;
+  const whatsappNumbers = [site?.whatsapp_number, site?.whatsapp_number_2]
+    .map((number) => number?.trim() || "")
+    .filter((number, index, all) => number && all.indexOf(number) === index);
   const contactItems = [
     site?.primary_phone && { icon: Phone, label: "Phone", value: site.primary_phone, href: phoneUrl(site.primary_phone) },
     site?.secondary_phone && { icon: Phone, label: "Phone", value: site.secondary_phone, href: phoneUrl(site.secondary_phone) },
-    site?.whatsapp_number && { icon: MessageCircle, label: "WhatsApp", value: site.whatsapp_number, href: whatsappUrl(site.whatsapp_number, site.whatsapp_message) },
+    ...whatsappNumbers.map((number) => ({ icon: MessageCircle, label: "WhatsApp", value: number, href: whatsappUrl(number, site?.whatsapp_message ?? "") })),
     site?.email && validEmail(site.email) && { icon: Mail, label: "Email", value: site.email, href: `mailto:${site.email}` },
     site?.address && { icon: MapPin, label: "Address", value: [site.address, site.city_area].filter(Boolean).join(", "), href: site.maps_url },
     site?.maps_url && !site.address && { icon: MapPin, label: "View location", value: "Open Google Maps", href: site.maps_url },
@@ -235,14 +242,13 @@ export default function Home() {
   const openingHoursByDay = new Map(businessHours.map((hours) => [hours.day_of_week, hours]));
   const footerPhone = site?.primary_phone.trim() || "077 272 3940";
   const footerPhoneHref = `tel:${footerPhone.replace(/[^\d+]/g, "")}`;
-  const footerWhatsappUrl = site?.whatsapp_number
-    ? whatsappUrl(site.whatsapp_number, site.whatsapp_message)
-    : "";
   const footerAddress = [site?.address, site?.city_area].filter(Boolean).join(", ");
   const footerMapsUrl = validExternalUrl(site?.maps_url) ? site?.maps_url : "";
 
   return (
     <main id="top" className="min-h-screen bg-[#f5f6f8] text-slate-900">
+      <ChristmasSnow />
+      <PromoPopup promotions={promotions} />
       <nav className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
           <Link href="/" aria-label="CK Motors home" className="shrink-0">
@@ -257,7 +263,7 @@ export default function Home() {
             <a href="#contact" className="transition hover:text-red-600">Contact</a>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            {loggedIn ? <div className="relative hidden sm:block"><button type="button" onClick={() => setAccountOpen((open) => !open)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">{accountName} <span aria-hidden>▾</span></button>{accountOpen && <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-2 text-sm font-medium shadow-xl"><Link href={accountRole === "admin" || accountRole === "staff" ? "/admin" : "/dashboard?section=dashboard"} className="block rounded-lg px-3 py-2 hover:bg-slate-50">{accountRole === "admin" || accountRole === "staff" ? "Admin Dashboard" : "Dashboard"}</Link>{accountRole === "admin" && <><Link href="/admin?section=customers" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Customer Management</Link><Link href="/admin?section=gallery" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Gallery Management</Link></>}{accountRole === "customer" && <><Link href="/dashboard?section=vehicles" className="block rounded-lg px-3 py-2 hover:bg-slate-50">My Vehicles</Link><Link href="/dashboard?section=bookings" className="block rounded-lg px-3 py-2 hover:bg-slate-50">My Bookings</Link><Link href="/dashboard?section=history" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Service History</Link><Link href="/dashboard?section=messages" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Messages</Link><Link href="/dashboard?section=notifications" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Notifications</Link><Link href="/dashboard?section=profile" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Profile</Link></> }<button type="button" onClick={async () => { await signOutAndEndLoginSession(supabase); setLoggedIn(false); setAccountOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50">Logout</button></div>}</div> : <Link href="/login" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 sm:block">Customer login</Link>}
+            {loggedIn ? <div className="relative hidden sm:block"><button type="button" onClick={() => setAccountOpen((open) => !open)} className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">{accountName} <span aria-hidden>▾</span></button>{accountOpen && <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl border border-slate-200 bg-white p-2 text-sm font-medium shadow-xl"><Link href={accountRole === "admin" || accountRole === "staff" ? "/admin" : "/dashboard?section=dashboard"} className="block rounded-lg px-3 py-2 hover:bg-slate-50">{accountRole === "admin" || accountRole === "staff" ? "Admin Dashboard" : "Dashboard"}</Link>{accountRole === "admin" && <><Link href="/admin?section=customers" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Customer Management</Link><Link href="/admin?section=gallery" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Gallery Management</Link></>}{accountRole === "customer" && <><Link href="/dashboard?section=vehicles" className="block rounded-lg px-3 py-2 hover:bg-slate-50">My Vehicles</Link><Link href="/dashboard?section=bookings" className="block rounded-lg px-3 py-2 hover:bg-slate-50">My Bookings</Link><Link href="/dashboard?section=messages" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Messages</Link><Link href="/dashboard?section=notifications" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Notifications</Link><Link href="/dashboard?section=profile" className="block rounded-lg px-3 py-2 hover:bg-slate-50">Profile</Link></> }<button type="button" onClick={async () => { await signOutAndEndLoginSession(supabase); setLoggedIn(false); setAccountOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-left hover:bg-slate-50">Logout</button></div>}</div> : <Link href="/login" className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 sm:block">Customer login</Link>}
             <Link href={loggedIn ? "/dashboard?section=bookings" : "/register"} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 sm:px-5">
               Book a service <ArrowRight size={16} />
             </Link>
@@ -363,7 +369,7 @@ export default function Home() {
         <section className="border-y border-[#223147] bg-[#0a1019]">
           <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
             <div className="mb-8 max-w-2xl"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#63b4ff]">Limited-time offers</p><h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">Current CK Motors promotions</h2></div>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3><p className="mt-2 text-sm leading-6 text-slate-400">{promotion.description}</p><a href={promotion.cta_url || "#contact"} target={promotion.cta_url?.startsWith("http") ? "_blank" : undefined} rel={promotion.cta_url?.startsWith("http") ? "noopener noreferrer" : undefined} className="mt-5 inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{promotion.cta_text}</a></div></article>)}</div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{promotions.map((promotion) => <article key={promotion.id} className="overflow-hidden rounded-2xl border border-white/10 bg-[#10151e] shadow-xl shadow-black/20">{promotion.image_url && <img src={promotion.image_url} alt="" loading="lazy" className="max-h-80 w-full bg-black/30 object-contain" />}<div className="p-5"><p className="text-[10px] font-bold uppercase tracking-wider text-[#63b4ff]">Offer until {new Date(`${promotion.end_date}T00:00:00`).toLocaleDateString()}</p><h3 className="mt-2 text-lg font-black text-white">{promotion.title}</h3>{promotion.description && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-400">{promotion.description}</p>}{parsePromoButtons(promotion.cta_text, promotion.cta_url).length > 0 && <div className="mt-5 flex flex-wrap gap-2">{parsePromoButtons(promotion.cta_text, promotion.cta_url).map((button, index) => <a key={`${button.url}-${index}`} href={button.url} target={isExternalLink(button.url) ? "_blank" : undefined} rel={isExternalLink(button.url) ? "noopener noreferrer" : undefined} className="inline-flex rounded-lg border border-[#1688ff]/50 px-4 py-2.5 text-xs font-bold text-[#8bc9ff] transition hover:bg-[#1688ff]/10">{button.text}</a>)}</div>}</div></article>)}</div>
           </div>
         </section>
       )}
@@ -414,11 +420,11 @@ export default function Home() {
                     <Phone size={15} aria-hidden />{site.secondary_phone}
                   </a>
                 )}
-                {footerWhatsappUrl && (
-                  <a href={footerWhatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="Contact CK Motors on WhatsApp" className="inline-flex cursor-pointer items-center gap-2 text-green-400 transition-colors hover:text-green-300 hover:underline">
-                    <MessageCircle size={15} aria-hidden />WhatsApp
+                {whatsappNumbers.map((number) => (
+                  <a key={number} href={whatsappUrl(number, site?.whatsapp_message ?? "")} target="_blank" rel="noopener noreferrer" aria-label={`Contact CK Motors on WhatsApp at ${number}`} className="inline-flex cursor-pointer items-center gap-2 text-green-400 transition-colors hover:text-green-300 hover:underline">
+                    <MessageCircle size={15} aria-hidden />{whatsappNumbers.length > 1 ? `WhatsApp ${number}` : "WhatsApp"}
                   </a>
-                )}
+                ))}
                 {site?.email && validEmail(site.email) && (
                   <a href={`mailto:${site.email}`} className="inline-flex cursor-pointer items-center gap-2 text-blue-300 transition-colors hover:text-white hover:underline">
                     <Mail size={15} aria-hidden />{site.email}
@@ -491,14 +497,21 @@ export default function Home() {
       </footer>
       {selectedGallery && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4" onClick={() => setSelectedGallery(null)}>
-          <div role="dialog" aria-modal="true" aria-label={selectedGallery.title || "Gallery media"} className="relative max-h-[90vh] max-w-5xl overflow-hidden rounded-xl border border-white/15 bg-[#10151e] shadow-2xl shadow-[#1688ff]/10" onClick={(event) => event.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={selectedGallery.title || "Gallery media"} className="relative flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#10151e] shadow-2xl shadow-[#1688ff]/10 md:flex-row" onClick={(event) => event.stopPropagation()}>
             <button type="button" onClick={() => setSelectedGallery(null)} className="absolute right-3 top-3 z-10 rounded-full bg-black/75 p-2 text-white transition hover:text-[#63b4ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1688ff]" aria-label="Close gallery preview"><X size={18} /></button>
-            {selectedGallery.media_type === "video" && selectedGallery.video_url ? (
-              <video src={selectedGallery.video_url} poster={selectedGallery.thumbnail_url || undefined} controls playsInline preload="metadata" className="max-h-[82vh] max-w-full bg-black" />
-            ) : selectedGallery.image_url ? (
-              <img src={selectedGallery.image_url} alt={selectedGallery.title || "CK Motors workshop"} className="max-h-[82vh] max-w-full object-contain" />
-            ) : null}
-            {(selectedGallery.title || selectedGallery.caption) && <div className="min-w-0 bg-[#10151e] p-4 text-white"><p className="break-words font-bold">{selectedGallery.title}</p>{selectedGallery.caption && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{formatMediaCaption(selectedGallery.caption)}</p>}</div>}
+            <div className="flex shrink-0 items-center justify-center bg-black md:min-w-0 md:flex-1">
+              {selectedGallery.media_type === "video" && selectedGallery.video_url ? (
+                <video src={selectedGallery.video_url} poster={selectedGallery.thumbnail_url || undefined} controls playsInline preload="metadata" className="max-h-[55vh] w-full bg-black md:max-h-[92vh]" />
+              ) : selectedGallery.image_url ? (
+                <img src={selectedGallery.image_url} alt={selectedGallery.title || "CK Motors workshop"} className="max-h-[55vh] w-full object-contain md:max-h-[92vh]" />
+              ) : null}
+            </div>
+            {(selectedGallery.title || selectedGallery.caption) && (
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 text-white md:w-[380px] md:flex-none md:border-l md:border-white/10">
+                {selectedGallery.title && <p className="break-words pr-10 text-lg font-bold leading-snug">{selectedGallery.title}</p>}
+                {selectedGallery.caption && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{formatMediaCaption(selectedGallery.caption)}</p>}
+              </div>
+            )}
           </div>
         </div>
       )}
