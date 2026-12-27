@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen, KeyRound, Monitor, Printer, RefreshCw, Settings, Stamp, Store } from "lucide-react";
+import { FolderOpen, KeyRound, MessageCircle, Monitor, Printer, RefreshCw, Settings, Stamp, Store } from "lucide-react";
 import { ChangePasswordModal } from "@/modules/auth/ChangePasswordModal";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/Button";
 import { Card, KeyValue, Notice, PageHeader, Tabs } from "@/components/ui/Display";
 import { UpdatesCard } from "@/components/layout/Updates";
 import { deviceWord } from "@/lib/device";
+import { unsentCountFor } from "@/lib/offline";
+import { DEFAULT_TEMPLATES, TEMPLATE_INFO, loadTemplate, saveTemplate, type TemplateKey } from "@/lib/whatsapp";
+import { TemplateModal } from "@/modules/reminders/RemindersPage";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Form";
 
 type Tab = "business" | "device" | "registers" | "about";
@@ -176,7 +179,46 @@ function DeviceSettingsTab() {
           <WebsiteUrlField />
         </div>
       </Card>
+      <MessagesCard />
     </div>
+  );
+}
+
+/** The WhatsApp message texts used across the app, saved on this device. */
+function MessagesCard() {
+  const toast = useToast();
+  const [editing, setEditing] = useState<TemplateKey | null>(null);
+  const [, setTick] = useState(0);
+  const keys = Object.keys(TEMPLATE_INFO) as TemplateKey[];
+  return (
+    <Card title="WhatsApp messages" subtitle="The ready texts the app fills in. Saved on this device." actions={<MessageCircle className="size-5 text-subtle" />} className="md:col-span-2">
+      <div className="flex flex-col divide-y divide-line">
+        {keys.map((k) => {
+          const changed = loadTemplate(k) !== DEFAULT_TEMPLATES[k];
+          return (
+            <div key={k} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <div className="text-sm font-medium">{TEMPLATE_INFO[k].label}{changed && <span className="ml-2 text-xs text-muted">(changed)</span>}</div>
+                <div className="truncate text-xs text-muted">{loadTemplate(k).replace(/\s+/g, " ")}</div>
+              </div>
+              <Button size="sm" onClick={() => setEditing(k)}>Edit</Button>
+            </div>
+          );
+        })}
+      </div>
+      {editing && (
+        <TemplateModal
+          key={editing}
+          open
+          title={TEMPLATE_INFO[editing].label}
+          value={loadTemplate(editing)}
+          defaultText={DEFAULT_TEMPLATES[editing]}
+          help={TEMPLATE_INFO[editing].help}
+          onClose={() => setEditing(null)}
+          onSave={(t) => { saveTemplate(editing, t); setEditing(null); setTick((n) => n + 1); toast.success("Message saved on this device"); }}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -236,7 +278,7 @@ function RegistersTab() {
 
 function AboutTab() {
   const info = useAsync(() => window.ck.app.info(), []);
-  const { profile, posReady, isAdmin, isLimitedAdmin, signOut } = useAuth();
+  const { profile, posReady, isAdmin, isLimitedAdmin, signOut, session } = useAuth();
   const i = info.data;
   const [pwOpen, setPwOpen] = useState(false);
   return (
@@ -259,7 +301,9 @@ function AboutTab() {
           <Button
             variant="danger"
             onClick={() => {
-              if (!window.confirm("Disconnect this computer from the Supabase project? You will need the project URL and anon key to connect again.")) return;
+              const unsent = unsentCountFor(session?.user.id);
+              const warn = unsent > 0 ? `\n\nWARNING: ${unsent} offline ${unsent === 1 ? "sale has" : "sales have"} not been sent yet. They are sent only after you sign in again on this same connection.` : "";
+              if (!window.confirm("Disconnect this computer from the Supabase project? You will need the project URL and anon key to connect again." + warn)) return;
               void signOut().finally(() => window.ck.settings.set({ supabaseUrl: "", supabaseAnonKey: "" }).then(() => window.location.reload()));
             }}
           >

@@ -28,6 +28,13 @@ export async function openWhatsApp(phone: string | null | undefined, text: strin
   return r.ok ? null : r.error;
 }
 
+/** Opens WhatsApp with the text filled in; the user chooses the chat (for example the owner). */
+export async function openWhatsAppPickContact(text: string): Promise<string | null> {
+  if (!text.trim()) return "The message is empty.";
+  const r = await window.ck.app.openExternal(`https://wa.me/?text=${encodeURIComponent(text.slice(0, 1500))}`);
+  return r.ok ? null : r.error;
+}
+
 export function canCall(): boolean {
   return isAndroidApp();
 }
@@ -51,13 +58,31 @@ export async function copyText(text: string): Promise<boolean> {
 // ------------------------------------------------------------------ saved message texts
 // Kept on this device (each computer / phone can word its messages its own way).
 
-export type TemplateKey = "service" | "payment";
+export type TemplateKey = "service" | "payment" | "invoice" | "ready" | "booking" | "summary";
 
 export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
   service:
     "ආයුබෝවන් {name},\nඔබගේ {vehicle} ({reg}) වාහනයේ ඊළඟ සර්විස් එක {due} දිනට නියමිතයි.{km}\nවේලාවක් වෙන් කරගන්න {phone} අමතන්න.\n\nDear {name}, your {vehicle} ({reg}) is due for service on {due}. Call {phone} to book a time.\n- {business}",
   payment:
     "ආයුබෝවන් {name},\nCK Motors හි ඔබගේ ගෙවීමට ඇති මුදල {amount} ({count} invoice). {invoices}\nකරුණාකර ගෙවීම සිදු කරන්න. ස්තූතියි.\n\nDear {name}, the balance due at {business} is {amount}. Thank you.\n- {business} {phone}",
+  invoice:
+    "ආයුබෝවන් {name},\n{business} වෙත පැමිණීම ගැන ස්තූතියි.\nInvoice {invoice} · {date}{vehicle}\n{items}\nමුළු මුදල: {total}\nගෙවූ මුදල: {paid}{balance}\n\nThank you for choosing {business}. {phone}",
+  ready:
+    "ආයුබෝවන් {name},\nඔබගේ {vehicle} ({reg}) වාහනයේ වැඩ අවසන්. දැන් රැගෙන යා හැක.\nJob card: {job}\n\nDear {name}, your {vehicle} ({reg}) is ready for collection.\n- {business} {phone}",
+  booking:
+    "ආයුබෝවන් {name},\nඔබගේ booking එක තහවුරුයි: {date} {time}\n{service}{vehicle}\nBooking අංකය: {ref}\n\nDear {name}, your booking at {business} is confirmed for {date} at {time}. Ref {ref}.\n- {business} {phone}",
+  summary:
+    "{business} — {register}\n{date}\nවිකුණුම් / Sales: {sales_count} · {sales_total}\n{payments}\nExpected cash: {expected}\nCounted cash: {counted}\nVariance: {variance}\nDiscounts: {discounts} · Voided: {voided}",
+};
+
+/** Name and replaceable words of each message, for the Settings page and edit windows. */
+export const TEMPLATE_INFO: Record<TemplateKey, { label: string; help: string }> = {
+  service: { label: "Service reminder", help: "{name} customer · {vehicle} make and model · {reg} number plate · {due} due date · {km} due kilometres · {phone} your phone · {business} business name" },
+  payment: { label: "Payment reminder", help: "{name} customer · {amount} balance due · {count} number of invoices · {invoices} invoice numbers · {phone} your phone · {business} business name" },
+  invoice: { label: "Invoice to customer", help: "{name} customer · {invoice} invoice number · {date} date · {vehicle} vehicle · {items} items · {total} total · {paid} paid · {balance} balance (if any) · {phone} your phone · {business} business name" },
+  ready: { label: "Vehicle ready", help: "{name} customer · {vehicle} make and model · {reg} number plate · {job} job card number · {phone} your phone · {business} business name" },
+  booking: { label: "Booking confirmation", help: "{name} customer · {date} date · {time} time · {service} service · {vehicle} vehicle · {ref} booking number · {phone} your phone · {business} business name" },
+  summary: { label: "Day summary (register report)", help: "{business} · {register} register · {date} · {sales_count} number of sales · {sales_total} sales total · {payments} payments by method · {expected} expected cash · {counted} counted cash · {variance} difference · {discounts} discounts · {voided} voided sales" },
 };
 
 const KEY = (k: TemplateKey) => `ck.template.${k}`;

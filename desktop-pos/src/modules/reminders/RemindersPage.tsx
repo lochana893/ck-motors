@@ -283,8 +283,8 @@ export function RemindersPage() {
   );
 }
 
-export function TemplateModal({ open, value, defaultText, help, onClose, onSave }: {
-  open: boolean; value: string; defaultText: string; help: string; onClose: () => void; onSave: (t: string) => void;
+export function TemplateModal({ open, value, defaultText, help, title = "Reminder message", onClose, onSave }: {
+  open: boolean; value: string; defaultText: string; help: string; title?: string; onClose: () => void; onSave: (t: string) => void;
 }) {
   // Mount with key={open ? "open" : "closed"} so each opening starts from the saved text.
   const [text, setText] = useState(value);
@@ -292,7 +292,7 @@ export function TemplateModal({ open, value, defaultText, help, onClose, onSave 
     <Modal
       open={open}
       onClose={onClose}
-      title="Reminder message"
+      title={title}
       subtitle="Saved on this device"
       size="md"
       footer={
@@ -304,7 +304,7 @@ export function TemplateModal({ open, value, defaultText, help, onClose, onSave 
     >
       <div className="flex flex-col gap-3">
         <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} />
-        <p className="text-xs text-muted">These words are replaced for each customer: {help}</p>
+        <p className="text-xs text-muted">These words are replaced automatically: {help}</p>
       </div>
     </Modal>
   );

@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, Banknote, Lock, LockOpen, Printer, FileDown, Calculator } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, Banknote, Lock, LockOpen, MessageCircle, Printer, FileDown, Calculator } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
 import { useToast } from "@/context/ToastContext";
+import { useSettings } from "@/context/SettingsContext";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { summaryMessage } from "@/lib/messages";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
 import { loadRegisterSummary, profilesByIds } from "@/lib/api";
 import { throwIfError } from "@/lib/errors";
@@ -29,6 +32,8 @@ export function RegisterPage() {
   const [moveType, setMoveType] = useState<"cash_in" | "cash_out" | null>(null);
   const [closing, setClosing] = useState(false);
   const [zView, setZView] = useState<RegisterSummary | null>(null);
+  const [waSummary, setWaSummary] = useState<RegisterSummary | null>(null);
+  const { business } = useSettings();
   const [tick, setTick] = useState(0);
 
   const summary = useAsync(async () => (session ? loadRegisterSummary(session.id) : null), [session?.id, tick]);
@@ -104,6 +109,7 @@ export function RegisterPage() {
                 <Button disabled={!can("cash_movements")} icon={<ArrowDownCircle className="size-4 text-ok" />} onClick={() => setMoveType("cash_in")}>Cash in</Button>
                 <Button disabled={!can("cash_movements")} icon={<ArrowUpCircle className="size-4 text-bad" />} onClick={() => setMoveType("cash_out")}>Cash out / paid out</Button>
                 <Button disabled={!summary.data} icon={<Printer className="size-4" />} onClick={() => summary.data && void printZ(summary.data, "receipt")}>Print X report</Button>
+                <Button disabled={!summary.data} icon={<MessageCircle className="size-4" />} onClick={() => summary.data && setWaSummary(summary.data)}>Send X report on WhatsApp</Button>
                 <Button variant="primary" disabled={!can("close_register")} icon={<Lock className="size-4" />} onClick={() => setClosing(true)}>Close register</Button>
               </div>
             </Card>
@@ -178,6 +184,7 @@ export function RegisterPage() {
         subtitle={zView ? `${zView.register_name} · ${fmtDateTime(zView.opened_at)}` : ""}
         footer={zView && (
           <>
+            <Button className="mr-auto" icon={<MessageCircle className="size-4" />} onClick={() => setWaSummary(zView)}>Send on WhatsApp</Button>
             <Button icon={<FileDown className="size-4" />} onClick={() => void pdf(zReportHtml(zView, branding, "a4"), "a4", `Z-report-${zView.opened_at.slice(0, 10)}.pdf`)}>Save PDF</Button>
             <Button icon={<Printer className="size-4" />} onClick={() => void printZ(zView, "a4")}>Print A4</Button>
             <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => void printZ(zView, "receipt")}>Print receipt</Button>
@@ -186,6 +193,15 @@ export function RegisterPage() {
       >
         {zView && <ZSummary z={zView} />}
       </Modal>
+      <WhatsAppModal
+        key={waSummary ? `wa-${waSummary.session_id}-${waSummary.status}` : "wa-closed"}
+        open={Boolean(waSummary)}
+        title="Send the register report on WhatsApp"
+        subtitle="For example to the owner"
+        pickContact
+        text={waSummary ? summaryMessage(waSummary, business) : ""}
+        onClose={() => setWaSummary(null)}
+      />
     </div>
   );
 }

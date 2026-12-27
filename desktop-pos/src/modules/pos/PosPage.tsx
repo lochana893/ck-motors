@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import clsx from "clsx";
 import {
-  AlertTriangle, Banknote, Barcode, Camera, CheckCircle2, FileClock, FileDown, FileText, Minus, PackageSearch, Plus, Printer, ReceiptText,
+  AlertTriangle, Banknote, Barcode, Camera, CheckCircle2, FileClock, FileDown, FileText, MessageCircle, Minus, PackageSearch, Plus, Printer, ReceiptText,
   ShoppingCart, Trash2, WifiOff, Wrench, X,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -29,6 +29,8 @@ import { addToQueue, findCachedPartByCode, isNetworkError, liveOrCached, refresh
 import { offlineReceiptHtml } from "@/print/documents";
 import { usePrint } from "@/print/usePrint";
 import { useSaleDocs } from "../sales/useSaleDocs";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { invoiceMessage, invoicePhone } from "@/lib/messages";
 
 interface WorkshopBill {
   record: ServiceRecord;
@@ -41,7 +43,8 @@ export function PosPage() {
   const { can, session: authSession, profile } = useAuth();
   const { session: registerSession } = useRegister();
   const { print, branding } = usePrint();
-  const { device } = useSettings();
+  const { device, business } = useSettings();
+  const [waOpen, setWaOpen] = useState(false);
   const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -668,11 +671,25 @@ export function PosPage() {
               <Button icon={<ReceiptText className="size-4" />} onClick={() => void docs.printReceipt(done.bundle, { tendered: done.tendered, change: done.change })}>Print receipt</Button>
               <Button icon={<Printer className="size-4" />} onClick={() => void docs.printInvoice(done.bundle)}>A4 invoice</Button>
               <Button icon={<FileDown className="size-4" />} onClick={() => void docs.saveInvoicePdf(done.bundle)}>Save PDF</Button>
+              <Button icon={<MessageCircle className="size-4" />} onClick={() => setWaOpen(true)}>WhatsApp</Button>
               <Button variant="ghost" icon={<FileText className="size-4" />} onClick={() => { const id = done.bundle.sale.id; setDone(null); resetSale(); navigate(`/sales?open=${id}`); }}>Open in history</Button>
             </div>
           </div>
         )}
       </Modal>
+
+      {done && (
+        <WhatsAppModal
+          key={waOpen ? `wa-${done.bundle.sale.id}` : "wa-closed"}
+          open={waOpen}
+          title={`Send invoice ${done.bundle.sale.invoice_number} on WhatsApp`}
+          subtitle={done.bundle.customer?.full_name || done.bundle.sale.customer_name || "Walk-in customer"}
+          phone={invoicePhone(done.bundle)}
+          text={invoiceMessage(done.bundle, business)}
+          note="To send the invoice itself, press Save PDF and attach the file in WhatsApp."
+          onClose={() => setWaOpen(false)}
+        />
+      )}
 
       <OfflineDoneModal
         sale={offlineDone}

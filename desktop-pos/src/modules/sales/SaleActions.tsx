@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Ban, FileDown, Printer, ReceiptText, Wallet } from "lucide-react";
+import { Ban, FileDown, MessageCircle, Printer, ReceiptText, Wallet } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useRegister } from "@/context/RegisterContext";
+import { useSettings } from "@/context/SettingsContext";
 import { useToast } from "@/context/ToastContext";
 import { useAsync, useSubmit } from "@/hooks/useAsync";
 import { loadSaleBundle } from "@/lib/api";
@@ -15,6 +16,8 @@ import { Badge, ErrorBanner, KeyValue, Spinner, type Tone } from "@/components/u
 import { Field, Input, MoneyInput, Select, Textarea } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { useSaleDocs } from "./useSaleDocs";
+import { WhatsAppModal } from "@/components/ui/WhatsAppModal";
+import { invoiceMessage, invoicePhone } from "@/lib/messages";
 
 export const SALE_STATUS_TONE: Record<Sale["status"], Tone> = { paid: "ok", partial: "warn", unpaid: "bad", voided: "neutral" };
 
@@ -29,6 +32,8 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
   const [payOpen, setPayOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const [justPaid, setJustPaid] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
+  const { business } = useSettings();
   const bundle = useAsync(async () => (saleId ? loadSaleBundle(saleId) : null), [saleId, tick]);
   const b = bundle.data;
   useEffect(() => setJustPaid(false), [saleId]);
@@ -55,6 +60,7 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
               {num(b.sale.balance) > 0 && b.sale.status !== "voided" && can("record_payments") && (
                 <Button variant="success" icon={<Wallet className="size-4" />} onClick={() => setPayOpen(true)}>Record payment</Button>
               )}
+              {b.sale.status !== "voided" && <Button icon={<MessageCircle className="size-4" />} onClick={() => setWaOpen(true)}>WhatsApp</Button>}
               <Button icon={<FileDown className="size-4" />} onClick={() => void docs.saveInvoicePdf(b)}>PDF</Button>
               <Button icon={<Printer className="size-4" />} onClick={() => void docs.printInvoice(b, { reprint: true })}>A4 invoice</Button>
               <Button variant="primary" icon={<ReceiptText className="size-4" />} onClick={() => void docs.printReceipt(b, { reprint: true })}>Reprint receipt</Button>
@@ -145,6 +151,16 @@ export function SaleDetailModal({ saleId, onClose, onChanged }: { saleId: string
         <>
           <RecordPaymentModal open={payOpen} sale={b.sale} onClose={() => setPayOpen(false)} onDone={() => { setPayOpen(false); setJustPaid(true); changed(); }} />
           <VoidSaleModal open={voidOpen} sale={b.sale} onClose={() => setVoidOpen(false)} onDone={() => { setVoidOpen(false); changed(); }} />
+          <WhatsAppModal
+            key={waOpen ? `wa-${b.sale.id}-${b.sale.paid_total}` : "wa-closed"}
+            open={waOpen}
+            title={`Send invoice ${b.sale.invoice_number} on WhatsApp`}
+            subtitle={b.customer?.full_name || b.sale.customer_name || "Walk-in customer"}
+            phone={invoicePhone(b)}
+            text={invoiceMessage(b, business)}
+            note="To send the invoice itself, press PDF, save it, and attach it in WhatsApp."
+            onClose={() => setWaOpen(false)}
+          />
         </>
       )}
     </>

@@ -46,7 +46,7 @@ public class CkNativePlugin extends Plugin {
     private static final int MAX_HTML = 2_000_000;
     // Same rule as shared/external.ts: WhatsApp chats, the phone dialer and the POS release page.
     private static final Pattern URL_RE = Pattern.compile(
-            "^(https://wa\\.me/\\d{6,15}(\\?text=\\S{0,4000})?|https://github\\.com/lochana893/ck-motors/releases(/[A-Za-z0-9._/-]{0,200})?|tel:\\+?\\d{6,15})$");
+            "^(https://wa\\.me/(\\d{6,15}(\\?text=\\S{0,4000})?|\\?text=\\S{1,4000})|https://github\\.com/lochana893/ck-motors/releases(/[A-Za-z0-9._/-]{0,200})?|tel:\\+?\\d{6,15})$");
 
     private WebView printView; // kept alive until printing finishes
 

@@ -2,7 +2,8 @@
 // the browser for an update download). Everything else is refused. Shared by the Electron
 // main process and the Android bridge so both apply the same rule.
 
-const WA_RE = /^https:\/\/wa\.me\/\d{6,15}(\?text=[^\s]{0,4000})?$/;
+// wa.me/<number>?text=… opens that chat; wa.me/?text=… lets the user pick the contact.
+const WA_RE = /^https:\/\/wa\.me\/(\d{6,15}(\?text=[^\s]{0,4000})?|\?text=[^\s]{1,4000})$/;
 const RELEASE_RE = /^https:\/\/github\.com\/lochana893\/ck-motors\/releases(\/[A-Za-z0-9._/-]{0,200})?$/;
 const TEL_RE = /^tel:\+?\d{6,15}$/;
 

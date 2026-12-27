@@ -103,6 +103,12 @@ export interface SyncResult {
 
 let syncing: Promise<SyncResult> | null = null;
 
+/** How many of this user's offline sales have not been accepted by the server yet. */
+export function unsentCountFor(userId: string | null | undefined): number {
+  if (!userId) return 0;
+  return loadQueue().filter((q) => !q.invoiceNumber && q.cashierId === userId).length;
+}
+
 /** Sends this user's queued sales, oldest first. Safe to call often; only one run at a time. */
 export function syncQueue(userId: string, onlyKey?: string): Promise<SyncResult> {
   if (syncing) return syncing;
