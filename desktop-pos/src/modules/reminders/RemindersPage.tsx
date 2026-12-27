@@ -9,9 +9,7 @@ import { throwIfError } from "@/lib/errors";
 import { addDays, fmtDate, todayLK } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import type { Profile, Vehicle } from "@/lib/types";
-import {
-  DEFAULT_TEMPLATES, callPhone, canCall, copyText, fillTemplate, loadMarks, loadTemplate, openWhatsApp, saveTemplate, setMark, waNumber,
-} from "@/lib/whatsapp";
+import { callPhone, canCall, copyText, DEFAULT_TEMPLATES, fillTemplate, loadMarks, loadTemplate, messageTooLong, openWhatsApp, saveTemplate, setMark, waNumber } from "@/lib/whatsapp";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, PageHeader, StatCard, Tabs } from "@/components/ui/Display";
 import { DataTable } from "@/components/ui/DataTable";
@@ -261,7 +259,7 @@ export function RemindersPage() {
       >
         {preview && (
           <div className="flex flex-col gap-3">
-            <Field label="Message (you can change it before sending)">
+            <Field label="Message (you can change it before sending)" error={messageTooLong(draft) ? "This message is too long for WhatsApp to receive in one go: the end will be cut off. Make it shorter, or press Copy and paste it in WhatsApp." : null}>
               <Textarea rows={9} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1500} />
             </Field>
             <p className="text-xs text-muted">WhatsApp opens with this message. Press <b>Send</b> there. The customer is then moved to “Reminded”.</p>

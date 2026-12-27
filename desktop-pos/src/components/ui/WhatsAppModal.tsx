@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Copy, MessageCircle, Phone } from "lucide-react";
 import { useToast } from "@/context/ToastContext";
-import { callPhone, canCall, copyText, openWhatsApp, openWhatsAppPickContact, waNumber } from "@/lib/whatsapp";
+import { callPhone, canCall, copyText, messageTooLong, openWhatsApp, openWhatsAppPickContact, waNumber } from "@/lib/whatsapp";
 import { Button } from "./Button";
 import { Field, Input, Textarea } from "./Form";
 import { Modal } from "./Modal";
@@ -61,7 +61,7 @@ export function WhatsAppModal({ open, title, subtitle, phone, text, pickContact,
             <Input value={number} onChange={(e) => setNumber(e.target.value)} inputMode="tel" placeholder="07XXXXXXXX" maxLength={20} />
           </Field>
         )}
-        <Field label="Message (you can change it before sending)">
+        <Field label="Message (you can change it before sending)" error={messageTooLong(draft) ? "This message is too long for WhatsApp to receive in one go: the end will be cut off. Make it shorter, or press Copy and paste it in WhatsApp." : null}>
           <Textarea rows={10} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1500} />
         </Field>
         <p className="text-xs text-muted">

@@ -21,17 +21,32 @@ export function fillTemplate(template: string, vars: Record<string, string | num
   }).replace(/[ \t]+\n/g, "\n").trim();
 }
 
+/** Longest message text, once written into a link, that the app's link rule accepts (shared/external.ts allows 4200 in all). */
+const LINK_TEXT_LIMIT = 3800;
+
+/** True when the message is too long to fit in a WhatsApp link (Sinhala letters take about 9 characters each in a link). */
+export function messageTooLong(text: string): boolean {
+  return encodeURIComponent(Array.from(text).slice(0, 1500).join("")).length > LINK_TEXT_LIMIT;
+}
+
+/** The message, cut whole letters at a time (never inside an emoji) so that its link fits. */
+function linkText(text: string): string {
+  let chars = Array.from(text).slice(0, 1500);
+  while (chars.length && encodeURIComponent(chars.join("")).length > LINK_TEXT_LIMIT) chars = chars.slice(0, Math.floor(chars.length * 0.9));
+  return encodeURIComponent(chars.join(""));
+}
+
 export async function openWhatsApp(phone: string | null | undefined, text: string): Promise<string | null> {
   const n = waNumber(phone);
   if (!n) return "This customer has no valid phone number.";
-  const r = await window.ck.app.openExternal(`https://wa.me/${n}?text=${encodeURIComponent(text.slice(0, 1500))}`);
+  const r = await window.ck.app.openExternal(`https://wa.me/${n}?text=${linkText(text)}`);
   return r.ok ? null : r.error;
 }
 
 /** Opens WhatsApp with the text filled in; the user chooses the chat (for example the owner). */
 export async function openWhatsAppPickContact(text: string): Promise<string | null> {
   if (!text.trim()) return "The message is empty.";
-  const r = await window.ck.app.openExternal(`https://wa.me/?text=${encodeURIComponent(text.slice(0, 1500))}`);
+  const r = await window.ck.app.openExternal(`https://wa.me/?text=${linkText(text)}`);
   return r.ok ? null : r.error;
 }
 
