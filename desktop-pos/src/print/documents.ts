@@ -28,13 +28,12 @@ const FONT = `"Segoe UI", "Nirmala UI", "Iskoola Pota", Arial, sans-serif`;
 /** Developer credit printed at the bottom of every document (not on barcode stickers). */
 export const DEV_CREDIT = "Website & POS by Sehas Solutions · 071 280 0108";
 
-const CREDIT_CSS = `.devcredit{clear:both;text-align:center;margin:14px auto 0;padding-top:7px;border-top:1px solid #dfe5ea;font-size:10.5px;color:#4b5563;break-inside:avoid;page-break-inside:avoid}
-.devcredit b{color:#0b2b5a}.devcredit b i{font-style:normal;color:#0a8a8f}.devcredit .ph{font-weight:700;color:#0b2b5a;letter-spacing:.3px;white-space:nowrap}
+const CREDIT_CSS = `.devcredit{clear:both;text-align:center;margin:14px auto 0;padding-top:7px;border-top:1px solid #ddd;font-size:10.5px;color:#555;break-inside:avoid;page-break-inside:avoid}
+.devcredit b{font-weight:600}.devcredit .ph{font-weight:600;letter-spacing:.3px;white-space:nowrap}
 body[data-paper] .devcredit{border-top:1px dashed #000;color:#000}
-body[data-paper] .devcredit b,body[data-paper] .devcredit b i,body[data-paper] .devcredit .ph{color:#000}
 body[data-paper="58"] .devcredit{font-size:9px}`;
 
-const CREDIT_HTML = `<div class="devcredit">Website &amp; POS by <b>Sehas <i>Solutions</i></b> · <span class="ph">071 280 0108</span></div>`;
+const CREDIT_HTML = `<div class="devcredit">Website &amp; POS by <b>Sehas Solutions</b> · <span class="ph">071 280 0108</span></div>`;
 
 function shell(title: string, css: string, body: string, bodyAttrs = "", credit = true): string {
   return `<!doctype html><html><head><meta charset="utf-8">

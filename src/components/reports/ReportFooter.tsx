@@ -9,9 +9,9 @@ export default function ReportFooter() {
       <p className="mt-1 text-[10px]">Computer Generated Report</p>
 
       <p className="mt-3 text-[11px] text-gray-600">
-        Website &amp; POS by <b className="text-[#0b2b5a]">Sehas</b> <b className="text-[#0a8a8f]">Solutions</b>
-        <span className="mx-1.5 text-gray-400">·</span>
-        <b className="tracking-wide text-[#0b2b5a]">071 280 0108</b>
+        Website &amp; POS by <b className="font-semibold">Sehas Solutions</b>
+        <span className="mx-1.5">·</span>
+        <b className="font-semibold tracking-wide">071 280 0108</b>
       </p>
     </div>
   );
