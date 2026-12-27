@@ -10,7 +10,7 @@ import { throwIfError } from "@/lib/errors";
 import { prepareSealImage } from "@/lib/seal";
 import type { InvoiceSettings } from "@/lib/types";
 import { SUPABASE_URL, connectionSource, supabase } from "@/lib/supabase";
-import { receiptHtml } from "@/print/documents";
+import { DEV_CREDIT, receiptHtml } from "@/print/documents";
 import { usePrint } from "@/print/usePrint";
 import { Button } from "@/components/ui/Button";
 import { Card, KeyValue, Notice, PageHeader, Tabs } from "@/components/ui/Display";
@@ -286,6 +286,7 @@ function AboutTab() {
       {i && (
         <KeyValue cols={2} items={[
           { label: "Version", value: i.version },
+          { label: "Developed by", value: DEV_CREDIT },
           { label: "Supabase project", value: SUPABASE_URL ? new URL(SUPABASE_URL).hostname : "—" },
           { label: "Signed in as", value: `${profile?.full_name ?? ""} (${isAdmin ? "Administrator" : isLimitedAdmin ? "Administrator, limited POS access" : "Staff"})` },
           { label: "POS database functions", value: posReady ? "Installed" : "Not installed — POS sales, register and finance modules are unavailable" },

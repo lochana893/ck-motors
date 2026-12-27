@@ -25,11 +25,14 @@ export interface Branding {
 
 const FONT = `"Segoe UI", "Nirmala UI", "Iskoola Pota", Arial, sans-serif`;
 
-function shell(title: string, css: string, body: string, bodyAttrs = ""): string {
+/** Developer credit printed at the bottom of every document (not on barcode stickers). */
+export const DEV_CREDIT = "Website & POS by Sehas · 071 280 0108";
+
+function shell(title: string, css: string, body: string, bodyAttrs = "", credit = true): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'">
-<title>${esc(title)}</title><style>*{box-sizing:border-box}body{margin:0;font-family:${FONT};color:#111}${css}</style></head>
-<body${bodyAttrs}>${body}</body></html>`;
+<title>${esc(title)}</title><style>*{box-sizing:border-box}body{margin:0;font-family:${FONT};color:#111}${css}.devcredit{clear:both;text-align:center;font-size:9px;color:#555;margin-top:10px;letter-spacing:.2px}</style></head>
+<body${bodyAttrs}>${body}${credit ? `<div class="devcredit">${esc(DEV_CREDIT)}</div>` : ""}</body></html>`;
 }
 
 /** Thermal roll: 80 mm paper prints about 72 mm wide, 58 mm paper about 48 mm. */
@@ -426,12 +429,12 @@ export function barcodeLabelsHtml(items: LabelItem[], layout: "a4" | "roll", b: 
     .lab{padding:2mm 3mm;overflow:hidden;text-align:center;break-inside:avoid;display:flex;flex-direction:column;justify-content:center;gap:.4mm}
     .biz{font-size:7px;color:#555;text-transform:uppercase;letter-spacing:.06em}.nm{font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .code{font-family:Consolas,monospace;font-size:9px;letter-spacing:.08em}.pr{font-size:11px;font-weight:800}`;
-    return shell("Barcode labels", css, `<div class="sheet">${labels.join("")}</div>`);
+    return shell("Barcode labels", css, `<div class="sheet">${labels.join("")}</div>`, "", false);
   }
   const r = roll(b);
   const css = `body{width:${r.width};margin:${r.margin};padding:0}
   .lab{padding:3mm 2mm 4mm;text-align:center;border-bottom:1px dashed #000;break-inside:avoid}
   .biz{font-size:9px;text-transform:uppercase;letter-spacing:.06em}.nm{font-size:12px;font-weight:700}
   .code{font-family:Consolas,monospace;font-size:11px;letter-spacing:.08em}.pr{font-size:14px;font-weight:800}`;
-  return shell("Barcode labels", css, labels.join(""), r.attrs);
+  return shell("Barcode labels", css, labels.join(""), r.attrs, false);
 }
