@@ -23,16 +23,30 @@ export interface Branding {
   logoDataUrl: string;
 }
 
+import { SEHAS_MARK } from "./sehasMark";
+
 const FONT = `"Segoe UI", "Nirmala UI", "Iskoola Pota", Arial, sans-serif`;
 
 /** Developer credit printed at the bottom of every document (not on barcode stickers). */
-export const DEV_CREDIT = "Website & POS by Sehas · 071 280 0108";
+export const DEV_CREDIT = "Website & POS by Sehas Solutions · 071 280 0108";
+
+const CREDIT_CSS = `.devcredit{clear:both;display:flex;align-items:center;justify-content:center;gap:7px;margin:14px auto 0;padding-top:8px;border-top:1px solid #dfe5ea;line-height:1.25;break-inside:avoid;page-break-inside:avoid}
+.devcredit img{width:26px;height:26px;flex:none}
+.devcredit .t{text-align:left;font-size:10.5px;color:#4b5563}
+.devcredit b{color:#0b2b5a;font-weight:700}.devcredit b i{font-style:normal;color:#0a8a8f}
+.devcredit .ph{display:block;font-size:11.5px;font-weight:700;color:#0b2b5a;letter-spacing:.4px}
+body[data-paper] .devcredit{border-top:1px dashed #000;gap:5px}
+body[data-paper] .devcredit img{width:22px;height:22px}
+body[data-paper] .devcredit .t,body[data-paper] .devcredit b,body[data-paper] .devcredit b i,body[data-paper] .devcredit .ph{color:#000}
+body[data-paper="58"] .devcredit .t{font-size:9px}body[data-paper="58"] .devcredit .ph{font-size:10px}`;
+
+const CREDIT_HTML = `<div class="devcredit"><img src="${SEHAS_MARK}" alt=""><div class="t">Website &amp; POS by <b>Sehas <i>Solutions</i></b><span class="ph">&#9742; 071 280 0108</span></div></div>`;
 
 function shell(title: string, css: string, body: string, bodyAttrs = "", credit = true): string {
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'none'">
-<title>${esc(title)}</title><style>*{box-sizing:border-box}body{margin:0;font-family:${FONT};color:#111}${css}.devcredit{clear:both;text-align:center;font-size:9px;color:#555;margin-top:10px;letter-spacing:.2px}</style></head>
-<body${bodyAttrs}>${body}${credit ? `<div class="devcredit">${esc(DEV_CREDIT)}</div>` : ""}</body></html>`;
+<title>${esc(title)}</title><style>*{box-sizing:border-box}body{margin:0;font-family:${FONT};color:#111}${css}${credit ? CREDIT_CSS : ""}</style></head>
+<body${bodyAttrs}>${body}${credit ? CREDIT_HTML : ""}</body></html>`;
 }
 
 /** Thermal roll: 80 mm paper prints about 72 mm wide, 58 mm paper about 48 mm. */

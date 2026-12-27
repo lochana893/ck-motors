@@ -1,4 +1,4 @@
-import { DEV_CREDIT } from "@/print/documents";
+import { DevCredit } from "@/components/layout/DevCredit";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -97,7 +97,7 @@ export function LoginPage({ version }: { version: string }) {
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-subtle">
             <ShieldCheck className="size-3.5" /> Session encrypted on this {deviceWord()} · v{version}
           </p>
-          <p className="mt-1 text-center text-[11px] text-subtle">{DEV_CREDIT}</p>
+          <div className="mt-4 flex justify-center"><DevCredit /></div>
         </div>
       </div>
     </div>
