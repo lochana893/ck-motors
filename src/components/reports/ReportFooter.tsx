@@ -9,7 +9,7 @@ export default function ReportFooter() {
       <p className="mt-1 text-[10px]">Computer Generated Report</p>
 
       <p className="mt-3 text-[11px] text-gray-600">
-        Website &amp; POS by <b className="font-semibold">Sehas Solutions</b>
+        Website &amp; POS by <b className="font-semibold">Sehas</b>
         <span className="mx-1.5">·</span>
         <b className="font-semibold tracking-wide">071 280 0108</b>
       </p>
