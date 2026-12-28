@@ -1,11 +1,9 @@
 // Read helpers shared by several modules. All writes that touch money or stock go through
 // the pos_* database functions (see database/migrations-for-review).
 import { supabase } from "./supabase";
-import { throwIfError } from "./errors";
+import { isSchemaMissing, throwIfError } from "./errors";
 import { normalizeParts, normalizeSupplier, schemaInfo } from "./schema";
-import type {
-  Account, ExpenseCategory, Part, Payment, Profile, RegisterSummary, Sale, SaleItem, ServiceRecord, Supplier, Technician, Vehicle,
-} from "./types";
+import type { Account, ExpenseCategory, Part, Payment, Profile, RegisterSummary, Sale, SaleItem, ServiceRecord, Supplier, Technician, Vehicle, SaleDiscount } from "./types";
 
 /** Escapes characters that have meaning inside PostgREST or() filter strings. */
 export function pgSafe(term: string): string {
@@ -149,6 +147,8 @@ export interface SaleBundle {
   sale: Sale;
   items: SaleItem[];
   payments: Payment[];
+  /** Discounts given later, when the invoice was settled. Empty until POS database file 6 is applied. */
+  laterDiscounts?: SaleDiscount[];
   cashierName: string;
   customer: Profile | null;
   vehicle: Vehicle | null;
@@ -156,9 +156,11 @@ export interface SaleBundle {
 
 export async function loadSaleBundle(saleId: string): Promise<SaleBundle> {
   const sale = throwIfError(await supabase.from("pos_sales").select("*").eq("id", saleId).single()) as Sale;
-  const [items, payments] = await Promise.all([
+  const [items, payments, laterDiscounts] = await Promise.all([
     supabase.from("pos_sale_items").select("*").eq("sale_id", saleId).order("line_no").then((r) => throwIfError(r) as SaleItem[]),
     supabase.from("pos_payments").select("*").eq("sale_id", saleId).order("created_at").then((r) => throwIfError(r) as Payment[]),
+    supabase.from("pos_sale_discounts").select("*").eq("sale_id", saleId).order("created_at")
+      .then((r) => (r.error && isSchemaMissing(r.error) ? [] : (throwIfError(r) as SaleDiscount[]))),
   ]);
   const people = await profilesByIds([sale.cashier_id, sale.customer_id ?? ""]);
   const vehicle = sale.vehicle_id ? (await vehiclesByIds([sale.vehicle_id])).get(sale.vehicle_id) ?? null : null;
@@ -166,6 +168,7 @@ export async function loadSaleBundle(saleId: string): Promise<SaleBundle> {
     sale,
     items,
     payments,
+    laterDiscounts,
     cashierName: people.get(sale.cashier_id)?.full_name ?? "—",
     customer: sale.customer_id ? people.get(sale.customer_id) ?? null : null,
     vehicle,

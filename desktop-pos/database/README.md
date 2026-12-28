@@ -4,7 +4,7 @@ The desktop POS needs new database objects. **None of them have been applied to 
 Supabase project.** They live here, outside `supabase/migrations/`, on purpose so that
 `supabase db push` cannot pick them up by accident.
 
-## What the five files do
+## What the files do
 
 Apply in this order. Every file is additive: `create table if not exists`, new `pos_*`
 functions and views, and new policies on the new tables only. No existing table,
@@ -18,6 +18,7 @@ truncated, and no existing row is changed.
 | 3 | `20261203100200_pos_purchasing_expenses.sql` | Purchase orders and goods receipts (`pos_receive_goods`), supplier payments, expenses and expense categories (`pos_create_expense`, `pos_pay_expense`, `pos_void_expense`), stock adjustments (`pos_adjust_stock`), fund transfers, `pos_supplier_balances` view |
 | 4 | `20261203100300_pos_reporting_security.sql` | `pos_dashboard_summary`, `pos_register_summary`, `pos_my_permissions`, `pos_set_user_permissions`, grants (`execute` to `authenticated` only, revoked from `anon` and `public`) |
 | 5 | `20261204100000_pos_limited_admins.sql` | Limited administrators: new table `pos_admin_limits` and function `pos_set_admin_limited`; replaces `pos_is_admin`, `pos_has_permission`, `pos_my_permissions` and `pos_set_user_permissions` (same signatures) so a limited admin gets only the permissions ticked for them |
+| 6 | `20261228100000_pos_settlement_discount.sql` | Discount when an unpaid invoice is settled: new append-only table `pos_sale_discounts` and new function `pos_settle_sale` (discount and/or payment in one transaction). Nothing existing is replaced |
 
 ### Limited administrators (file 5)
 
@@ -34,6 +35,21 @@ website's own RLS (customers, bookings, job cards, inventory, audit logs, the we
 for, and every `pos_*` money and stock function refuses them. To keep someone out of the website
 admin area as well, give them the **staff** role instead. Restricting admins on the website would
 mean changing website RLS, which has not been done.
+
+### Discount when settling an unpaid invoice (file 6)
+
+In **Sales History → invoice → Record payment**, someone with the *Apply discounts* permission can
+enter a discount and a reason. `pos_settle_sale` then, in one transaction:
+- checks the discount plus the payment is not more than the balance, and that a reason is given;
+- writes one row to `pos_sale_discounts` (amount, reason, who, when) and to `audit_logs`;
+- raises the invoice's `discount_total` and lowers its `total` by the discount (item lines and
+  `subtotal` stay as they were, so the invoice prints Subtotal − Discount = Total);
+- takes the payment through the existing `pos_add_payment` (if any part fails, nothing is saved).
+
+Discount rows can't be changed or deleted from the app; voiding the invoice still works as before.
+Until file 6 is applied the app keeps working: Record payment without a discount is unchanged, and
+a discount shows "needs POS database file 6". Tests: `tests/pos_settlement_discount_tests.sql`
+(run after `tests/pos_rpc_tests.sql`, staging only).
 
 File 5 can be applied later than 1–4. Until it is applied, every admin keeps full access and the
 POS shows "To limit what an administrator can do, apply POS database file 5".
@@ -52,7 +68,7 @@ The renderer never writes to `pos_sales`, `pos_account_ledger`, `stock_movements
 1. **Back up first.** In the Supabase dashboard go to Database → Backups, or run
    `pg_dump` with a direct connection.
 2. **Use a staging project first.** Create a branch or a copy of the production schema,
-   then apply the five files in order with
+   then apply the files in order with
    `psql "$STAGING_DB_URL" --single-transaction -v ON_ERROR_STOP=1 -f <file>`
    (`--single-transaction` makes a failing file roll back completely; the files do not
    contain their own BEGIN/COMMIT).
@@ -60,7 +76,7 @@ The renderer never writes to `pos_sales`, `pos_account_ledger`, `stock_movements
 3. Run the tests on **staging only** (see below).
 4. Install the POS on one computer, connect it to staging, and run one sale, one void
    and one register close end-to-end.
-5. Only then apply the same five files to production, in the same order, the same way (one transaction per file).
+5. Only then apply the same files to production, in the same order, the same way (one transaction per file).
 6. In the POS, sign in as an admin and grant permissions to staff (Staff & Permissions).
    Until then, non-admin staff see only what the website already lets them see.
 
@@ -80,7 +96,7 @@ select has_function_privilege('anon', 'public.pos_create_sale(jsonb)', 'execute'
 ## Tests
 
 `tests/pos_rpc_tests.sql` contains 77 assertions. `tests/pos_limited_admin_tests.sql` adds 34 more for
-file 5 (run it right after `pos_rpc_tests.sql`, in the same database, after applying all five files). It covers sales, idempotent retries,
+file 5 (run it right after `pos_rpc_tests.sql`, in the same database, after applying the files). It covers sales, idempotent retries,
 stock locking and the no-negative-stock rule, voids and refunds, register open, cash
 movements and close, purchase receiving, expenses, transfers, permission denials and
 the inactive-staff block.

@@ -178,6 +178,16 @@ export interface Payment {
   created_at: string;
 }
 
+/** A discount given after the sale, when the invoice was settled (POS database file 6). */
+export interface SaleDiscount {
+  id: string;
+  sale_id: string;
+  amount: number;
+  reason: string;
+  created_by: string;
+  created_at: string;
+}
+
 export interface RegisterRow {
   id: string;
   name: string;
