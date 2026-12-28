@@ -2,7 +2,6 @@
 /* eslint-disable @next/next/no-img-element */
 
 import Link from "next/link";
-import ChristmasSnow from "@/components/ChristmasSnow";
 import PromoPopup from "@/components/PromoPopup";
 import { isExternalLink, parsePromoButtons } from "@/lib/promotion-buttons";
 import { createElement, useEffect, useMemo, useState } from "react";
@@ -247,7 +246,6 @@ export default function Home() {
 
   return (
     <main id="top" className="min-h-screen bg-[#f5f6f8] text-slate-900">
-      <ChristmasSnow />
       <PromoPopup promotions={promotions} />
       <nav className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
