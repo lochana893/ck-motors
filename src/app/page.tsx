@@ -33,7 +33,7 @@ import { signOutAndEndLoginSession } from "@/lib/login-session-client";
 import { loadSiteSettings, phoneUrl, validEmail, whatsappUrl, type SiteSettings } from "@/lib/site-settings";
 import { resolveServiceIcon } from "@/lib/service-icons";
 import { formatMediaCaption } from "@/lib/media-caption";
-import { type BusinessHoursRow } from "@/lib/business-hours";
+import { colomboDateKey, type BusinessHoursRow } from "@/lib/business-hours";
 import { trackPublicEvent } from "@/lib/analytics-events";
 import ServiceContactModal from "@/components/services/ServiceContactModal";
 
@@ -139,8 +139,8 @@ export default function Home() {
           .from("promotions")
           .select("id, title, description, image_url, start_date, end_date, cta_text, cta_url, created_at")
           .eq("is_active", true)
-          .lte("start_date", new Date().toISOString().slice(0, 10))
-          .gte("end_date", new Date().toISOString().slice(0, 10))
+          .lte("start_date", colomboDateKey())
+          .gte("end_date", colomboDateKey())
           .order("end_date", { ascending: true })
           .limit(6),
         supabase
@@ -173,8 +173,8 @@ export default function Home() {
         setBlockedDates((blockedDatesResult.data || []).map((row) => (row as { blocked_date: string }).blocked_date));
       }
 
-      const todayKey = new Date().toISOString().slice(0, 10);
-      const tomorrowKey = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      const todayKey = colomboDateKey();
+      const tomorrowKey = colomboDateKey(new Date(Date.now() + 86_400_000));
       const [todaySlots, tomorrowSlots] = await Promise.all([
         supabase.rpc("get_available_booking_slots", { target_date: todayKey }),
         supabase.rpc("get_available_booking_slots", { target_date: tomorrowKey }),

@@ -38,6 +38,11 @@ function getColomboParts(date: Date) {
   };
 }
 
+/** Today's date in Sri Lanka as YYYY-MM-DD (or the date of `date`), whatever the visitor's timezone. */
+export function colomboDateKey(date: Date = new Date()): string {
+  return getColomboParts(date).dateKey;
+}
+
 function toMinutes(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + (minutes || 0);
